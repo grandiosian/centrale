@@ -610,46 +610,67 @@ function page_tableau_de_bord(): void
                 $cours_classes[(int) $classe['id']] = ['nom' => $classe['nom'], 'id' => (int) $classe['id'], 'html' => pastille_classe($classe)];
             }
         }
-        // Les cours aujourd'hui : grille horaire de chaque établissement qui a cours, et plan de classe de chaque séance
+        // Les cours aujourd'hui : grille horaire de chaque établissement qui a cours, et plan de classe de chaque séance.
+        // Chaque jour de la semaine en cours a sa grille (lundi → vendredi, samedi s'il y a cours, et aujourd'hui s'il tombe
+        // un week-end) ; seule celle d'aujourd'hui est montrée, les autres s'affichent avec ‹ › ou les jours (JS plus bas).
         $cours_jour = [];
-        $grilles_jour = [];
-        foreach (seances_du_jour($aujourdhui) as $s) {
-            $k = count($cours_jour);
-            $plan = donnees_plan_seance($s) ?? donnees_plan_seance($s, false);   // sans élèves placés : la salle vide
-            if ($plan) {
-                $plan['atelier'] = $s['intitule'] ?: 'Cours';
-            }
-            $classe = classe_par_id((int) $s['classe_id']);
-            $cours_jour[$k] = ['classe' => $s['classe'], 'debut' => $s['debut'], 'fin' => $s['fin'], 'salle' => $s['salle'], 'cle' => $s['date'] . ' ' . $s['debut'],
-                'classe_id' => (int) $s['classe_id'], 'groupe_id' => (int) ($s['groupe_id'] ?? 0),   // retour de FicheStudio (#feuille=c<classe>g<groupe>)
-                'intitule' => $s['intitule'], 'annule' => $s['statut'] === 'annule', 'plan' => $plan,
-                'places' => $plan ? count((array) $plan['placement']) : 0,
-                'ouvrir' => $s['salle_id'] ? './?p=placement&classe=' . (int) $s['classe_id'] . '&salle=' . (int) $s['salle_id']
-                    . ($s['groupe_id'] ? '&groupe=' . (int) $s['groupe_id'] : '') : './?p=classe&id=' . (int) $s['classe_id'],
-                'pastille' => $classe ? pastille_classe($classe, groupe_seance($s)) : h($s['classe']),
-                'classe_nom' => $classe ? (string) $classe['nom'] : (string) $s['classe']];   // les notes de la feuille sont rangées sous le nom de la classe
-            $eid = (int) $s['etablissement_id'];
-            $grilles_jour[$eid] ??= ['nom' => $s['etablissement'], 'simule' => est_etablissement_simule((string) $s['etablissement']),
-                                     'creneaux' => creneaux_de($eid), 'seances' => []];
-            $grilles_jour[$eid]['seances'][] = ['k' => $k, 'creneau_id' => (int) $s['creneau_id'], 'duree' => (int) $s['duree']];
+        $jours_cj = [];
+        $lundi_cj = lundi_de($aujourdhui);
+        $dates_cj = array_map(fn($i) => ajouter_jours($lundi_cj, $i), range(0, 4));
+        if (seances_du_jour(ajouter_jours($lundi_cj, 5))) {
+            $dates_cj[] = ajouter_jours($lundi_cj, 5);
         }
-        // grille resserrée : du premier au dernier créneau occupé (les créneaux libres entre deux cours restent visibles)
-        foreach ($grilles_jour as $eid => $g) {
-            $rangs = [];
-            foreach ($g['creneaux'] as $i => $c) {
-                foreach ($g['seances'] as $x) {
-                    if ($x['creneau_id'] === (int) $c['id']) {
-                        $rangs[] = $i;
-                        $rangs[] = $i + max(1, $x['duree']) - 1;
+        if (!in_array($aujourdhui, $dates_cj, true)) {
+            $dates_cj[] = $aujourdhui;
+        }
+        foreach ($dates_cj as $date_cj) {
+            $grilles_jour = [];
+            foreach (seances_du_jour($date_cj) as $s) {
+                $k = count($cours_jour);
+                $plan = donnees_plan_seance($s) ?? donnees_plan_seance($s, false);   // sans élèves placés : la salle vide
+                if ($plan) {
+                    $plan['atelier'] = $s['intitule'] ?: 'Cours';
+                }
+                $classe = classe_par_id((int) $s['classe_id']);
+                $cours_jour[$k] = ['classe' => $s['classe'], 'debut' => $s['debut'], 'fin' => $s['fin'], 'salle' => $s['salle'], 'cle' => $s['date'] . ' ' . $s['debut'],
+                    'date' => $date_cj, 'jour' => date_lisible($date_cj),
+                    'classe_id' => (int) $s['classe_id'], 'groupe_id' => (int) ($s['groupe_id'] ?? 0),   // retour de FicheStudio (#feuille=c<classe>g<groupe>)
+                    'intitule' => $s['intitule'], 'annule' => $s['statut'] === 'annule', 'plan' => $plan,
+                    'places' => $plan ? count((array) $plan['placement']) : 0,
+                    'ouvrir' => $s['salle_id'] ? './?p=placement&classe=' . (int) $s['classe_id'] . '&salle=' . (int) $s['salle_id']
+                        . ($s['groupe_id'] ? '&groupe=' . (int) $s['groupe_id'] : '') : './?p=classe&id=' . (int) $s['classe_id'],
+                    'pastille' => $classe ? pastille_classe($classe, groupe_seance($s)) : h($s['classe']),
+                    'classe_nom' => $classe ? (string) $classe['nom'] : (string) $s['classe']];   // les notes de la feuille sont rangées sous le nom de la classe
+                $eid = (int) $s['etablissement_id'];
+                $grilles_jour[$eid] ??= ['nom' => $s['etablissement'], 'simule' => est_etablissement_simule((string) $s['etablissement']),
+                                         'creneaux' => creneaux_de($eid), 'seances' => []];
+                $grilles_jour[$eid]['seances'][] = ['k' => $k, 'creneau_id' => (int) $s['creneau_id'], 'duree' => (int) $s['duree']];
+            }
+            // grille resserrée : du premier au dernier créneau occupé (les créneaux libres entre deux cours restent visibles)
+            foreach ($grilles_jour as $eid => $g) {
+                $rangs = [];
+                foreach ($g['creneaux'] as $i => $c) {
+                    foreach ($g['seances'] as $x) {
+                        if ($x['creneau_id'] === (int) $c['id']) {
+                            $rangs[] = $i;
+                            $rangs[] = $i + max(1, $x['duree']) - 1;
+                        }
                     }
                 }
+                $grilles_jour[$eid]['creneaux'] = $rangs ? array_slice($g['creneaux'], min($rangs), max($rangs) - min($rangs) + 1) : [];
             }
-            $grilles_jour[$eid]['creneaux'] = $rangs ? array_slice($g['creneaux'], min($rangs), max($rangs) - min($rangs) + 1) : [];
+            // les vraies classes d'abord ; les classes simulées (cours tous les jours) à la fin, sous leur propre titre
+            uasort($grilles_jour, fn($a, $b) => $a['simule'] <=> $b['simule']);
+            $jour_reel = (bool) array_filter($grilles_jour, fn($g) => !$g['simule']);
+            $ks = array_merge(...array_values(array_map(fn($g) => array_column($g['seances'], 'k'), $grilles_jour)) ?: [[]]);
+            $jours_cj[$date_cj] = ['grilles' => $grilles_jour, 'jour_reel' => $jour_reel,
+                'sans_cours' => $jour_reel ? [] : pourquoi_pas_de_cours($date_cj),
+                'n' => count(array_filter($ks, fn($k) => !$cours_jour[$k]['annule'])),
+                'court' => JOURS_COURTS[jour_semaine($date_cj)] ?? 'Dim',
+                'titre' => $date_cj === $aujourdhui ? 'Les cours aujourd’hui'
+                    : ($date_cj === ajouter_jours($aujourdhui, 1) ? 'Les cours de demain'
+                    : ($date_cj === ajouter_jours($aujourdhui, -1) ? 'Les cours d’hier' : 'Les cours du ' . date_lisible($date_cj)))];
         }
-        // les vraies classes d'abord ; les classes simulées (cours tous les jours) à la fin, sous leur propre titre
-        uasort($grilles_jour, fn($a, $b) => $a['simule'] <=> $b['simule']);
-        $jour_reel = (bool) array_filter($grilles_jour, fn($g) => !$g['simule']);
-        $sans_cours = $jour_reel ? [] : pourquoi_pas_de_cours($aujourdhui);
         ?>
         <div class="dashboard" id="dashboard">
             <div class="dash-vue" id="dash-vue">
@@ -699,18 +720,32 @@ function page_tableau_de_bord(): void
                         <?php endif; ?>
                         <?php if ($etabs): ?>
                             <div class="cours-jour" id="cours-jour">
+                                <?php $cj_auj = $jours_cj[$aujourdhui]; ?>
                                 <button type="button" class="dash-widget cj-tete" id="cj-tete" aria-expanded="true" aria-controls="cj-corps">
-                                    <?= dash_icone('calendrier') ?><span>Les cours aujourd’hui</span>
-                                    <?php $n_cj = count(array_filter($cours_jour, fn($c) => !$c['annule'])); ?>
-                                    <?php if ($n_cj): ?><b class="compte-pastille"><?= $n_cj ?></b><?php endif; ?>
+                                    <?= dash_icone('calendrier') ?><span id="cj-titre"><?= h($cj_auj['titre']) ?></span>
+                                    <b class="compte-pastille" id="cj-compte"<?= $cj_auj['n'] ? '' : ' hidden' ?>><?= (int) $cj_auj['n'] ?></b>
                                 </button>
                                 <div class="cj-corps" id="cj-corps">
-                                    <?php if (!$jour_reel): ?>
+                                    <nav class="cj-nav" aria-label="Changer de jour">
+                                        <button type="button" class="cj-fleche" data-pas="-1" title="Jour précédent" aria-label="Jour précédent">‹</button>
+                                        <span class="cj-jours">
+                                            <?php foreach ($jours_cj as $date_cj => $j): ?>
+                                                <button type="button" class="cj-choix-jour<?= $date_cj === $aujourdhui ? ' cj-auj' : '' ?>" data-jour="<?= h($date_cj) ?>"
+                                                        data-titre="<?= h($j['titre']) ?>" data-n="<?= (int) $j['n'] ?>" aria-pressed="<?= $date_cj === $aujourdhui ? 'true' : 'false' ?>"
+                                                        title="<?= h(ucfirst(date_lisible($date_cj)) . ' : ' . ($j['n'] ? $j['n'] . ' cours' : 'pas de cours')) ?>"><?= h($j['court']) ?><small><?= (int) substr($date_cj, 8, 2) ?></small></button>
+                                            <?php endforeach; ?>
+                                        </span>
+                                        <button type="button" class="cj-fleche" data-pas="1" title="Jour suivant" aria-label="Jour suivant">›</button>
+                                        <button type="button" class="cj-retour" id="cj-retour" hidden>Aujourd’hui</button>
+                                    </nav>
+                                    <?php foreach ($jours_cj as $date_cj => $jcj): $grilles_jour = $jcj['grilles']; ?>
+                                    <div class="cj-jour" data-jour="<?= h($date_cj) ?>"<?= $date_cj === $aujourdhui ? '' : ' hidden' ?>>
+                                    <?php if (!$jcj['jour_reel']): ?>
                                         <div class="cj-rien">
-                                            <p>Pas de cours de vos classes aujourd’hui.</p>
-                                            <?php if ($sans_cours): ?>
+                                            <p><?= $date_cj === $aujourdhui ? 'Pas de cours de vos classes aujourd’hui.' : 'Pas de cours de vos classes ce jour-là.' ?></p>
+                                            <?php if ($jcj['sans_cours']): ?>
                                                 <ul class="cj-pourquoi">
-                                                    <?php foreach ($sans_cours as $x): ?>
+                                                    <?php foreach ($jcj['sans_cours'] as $x): ?>
                                                         <li><strong><?= h($x['etablissement']) ?></strong> : <?= h($x['texte']) ?>
                                                             <a href="./?p=edt&amp;etab=<?= (int) $x['id'] ?>">Emploi du temps</a></li>
                                                     <?php endforeach; ?>
@@ -724,7 +759,7 @@ function page_tableau_de_bord(): void
                                         <ol class="cj-grille">
                                             <?php $couvert = 0; foreach ($g['creneaux'] as $i => $c):
                                                 $ici = array_values(array_filter($g['seances'], fn($x) => $x['creneau_id'] === (int) $c['id']));
-                                                $etat = $c['fin'] <= $heure ? 'passe' : ($c['debut'] <= $heure ? 'maintenant' : '');
+                                                $etat = $date_cj < $aujourdhui ? 'passe' : ($date_cj > $aujourdhui ? '' : ($c['fin'] <= $heure ? 'passe' : ($c['debut'] <= $heure ? 'maintenant' : '')));
                                                 foreach ($ici as $x) { $couvert = max($couvert, $i + max(1, $x['duree']) - 1); } ?>
                                                 <li class="cj-ligne <?= $etat ?>">
                                                     <span class="cj-heure"><?= h($c['debut']) ?><small><?= h($c['libelle']) ?></small></span>
@@ -746,6 +781,8 @@ function page_tableau_de_bord(): void
                                                 </li>
                                             <?php endforeach; ?>
                                         </ol>
+                                    <?php endforeach; ?>
+                                    </div>
                                     <?php endforeach; ?>
                                 </div>
                             </div>
@@ -1634,12 +1671,40 @@ function page_tableau_de_bord(): void
                 }
                 try { if (localStorage.getItem(CLE_CJ) === '1') cjReplier(true); } catch (e) { /* rien */ }
                 cjTete.addEventListener('click', function () { cjReplier(!cjCorps.hidden); });
+                /* Autres jours de la semaine : ‹ › ou un jour (Lun → Ven) montrent sa grille ; « Aujourd'hui » y revient. */
+                var cjJours = Array.prototype.slice.call(document.querySelectorAll('.cj-choix-jour')),
+                    cjAuj = (cjJours.filter(function (b) { return b.classList.contains('cj-auj'); })[0] || {}).dataset;
+                function cjMontrerJour(date) {
+                    var b = cjJours.filter(function (x) { return x.dataset.jour === date; })[0];
+                    if (!b) return;
+                    cjJours.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+                    document.querySelectorAll('.cj-jour').forEach(function (d) { d.hidden = d.dataset.jour !== date; });
+                    document.getElementById('cj-titre').textContent = b.dataset.titre;
+                    var n = document.getElementById('cj-compte');
+                    n.textContent = b.dataset.n;
+                    n.hidden = b.dataset.n === '0';
+                    document.getElementById('cj-retour').hidden = !cjAuj || date === cjAuj.jour;
+                    var i = cjJours.indexOf(b);
+                    document.querySelectorAll('.cj-fleche').forEach(function (f) { f.disabled = !cjJours[i + (+f.dataset.pas)]; });
+                    cjReplier(false);
+                }
+                document.querySelector('.cj-nav').addEventListener('click', function (ev) {
+                    var b = ev.target.closest('button');
+                    if (!b || b.disabled) return;
+                    var actuel = cjJours.filter(function (x) { return x.getAttribute('aria-pressed') === 'true'; })[0];
+                    if (b.dataset.jour) cjMontrerJour(b.dataset.jour);
+                    else if (b.dataset.pas) { var v = cjJours[cjJours.indexOf(actuel) + (+b.dataset.pas)]; if (v) cjMontrerJour(v.dataset.jour); }
+                    else if (b.id === 'cj-retour' && cjAuj) cjMontrerJour(cjAuj.jour);
+                });
+                var cjReplie = cjCorps.hidden;
+                if (cjAuj) cjMontrerJour(cjAuj.jour);
+                cjReplier(cjReplie);   // au chargement, la grille garde son état replié ou non
                 function cjBloc(k) {
                     if (cjBlocs[k]) return cjBlocs[k];
                     var c = coursJour[k], bloc = document.createElement('div'), tete = document.createElement('div'), lien = document.createElement('a');
                     bloc.className = 'ec-plan';
                     tete.className = 'ec-sous-titre';
-                    tete.textContent = c.classe + ' · ' + c.debut + '–' + c.fin + ' · salle ' + c.salle + (c.places ? '' : ' (aucun élève placé) ');
+                    tete.textContent = (cjAuj && c.date !== cjAuj.jour ? c.jour.charAt(0).toUpperCase() + c.jour.slice(1) + ' · ' : '') + c.classe + ' · ' + c.debut + '–' + c.fin + ' · salle ' + c.salle + (c.places ? '' : ' (aucun élève placé) ');
                     lien.className = 'btn petit secondaire';
                     lien.href = c.ouvrir;
                     lien.textContent = c.places ? 'Ouvrir' : 'Placer les élèves';
@@ -1689,7 +1754,7 @@ function page_tableau_de_bord(): void
                     var c = coursJour[cjChoisi];
                     // widget « Correction » : la classe de cette séance (son atelier papier), avec cette séance pour « Feuille d'appel »
                     var ctx = (window.dashPlansClasses || []).filter(function (p) { return p.classe_id === c.classe_id && (!c.groupe_id || !p.groupe_id || p.groupe_id === c.groupe_id); })[0];
-                    if (ctx && window.dashMajCorrection) dashMajCorrection(Object.assign({}, ctx, { correction: Object.assign({}, ctx.correction, { seance: c.cle, moment: 'cours de ' + c.debut }) }));
+                    if (ctx && window.dashMajCorrection) dashMajCorrection(Object.assign({}, ctx, { correction: Object.assign({}, ctx.correction, { seance: c.cle, moment: 'cours ' + (cjAuj && c.date !== cjAuj.jour ? 'du ' + c.jour + ' ' : '') + 'de ' + c.debut }) }));
                     if (c.plan) { montrerPlan(cjBloc(cjChoisi)); return; }
                     montrerPlan(null);
                     cjTitre.textContent = c.classe + ' (' + c.debut + '–' + c.fin + ') : pas de salle dans l’emploi du temps, donc pas de plan de classe.';
@@ -1755,11 +1820,14 @@ function page_tableau_de_bord(): void
                 var cid = +m[1], gid = +(m[2] || 0), seance = m[3] ? decodeURIComponent(m[3]) : '';
                 var cj = window.dashCoursJour || {}, ks = Object.keys(cj).filter(function (k) { return cj[k].plan && cj[k].classe_id === cid && cj[k].groupe_id === gid; });
                 if (!ks.length) ks = Object.keys(cj).filter(function (k) { return cj[k].plan && cj[k].classe_id === cid; });
-                var heure = new Date().toTimeString().slice(0, 5);
-                var k = ks.filter(function (x) { return cj[x].cle === seance; })[0]
-                    || ks.filter(function (x) { return cj[x].debut <= heure && heure <= cj[x].fin; })[0] || ks[ks.length - 1];
+                var heure = new Date().toTimeString().slice(0, 5), cle_aujourdhui = <?= json_encode($aujourdhui) ?>;
+                var kAuj = ks.filter(function (x) { return cj[x].cle.slice(0, 10) === cle_aujourdhui; });   // autres jours : seulement la séance demandée
+                var k = ks.filter(function (x) { return cj[x].cle === seance; })[0];
+                ks = kAuj;
+                k = k !== undefined ? k : ks.filter(function (x) { return cj[x].debut <= heure && heure <= cj[x].fin; })[0] || ks[ks.length - 1];
                 if (k !== undefined) {
                     var bc = document.querySelector('.cj-cours[data-cours="' + k + '"]');
+                    if (bc && window.dashCoursJour && cj[k].date) { var bj = document.querySelector('.cj-choix-jour[data-jour="' + cj[k].date + '"]'); if (bj) bj.click(); }
                     if (bc && bc.getAttribute('aria-pressed') !== 'true') bc.click();
                     PlanSalle.feuilleSeance(cj[k].plan);
                     return;
