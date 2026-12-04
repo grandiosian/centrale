@@ -8,6 +8,8 @@
  * Affichage : plan.sol et plan.vue (enregistrés avec la salle), remplacés par la barre de présentation si elle est utilisée.
  */
 window.PlanSalle = (function () {
+  // date de plan3d.js, donnée par la page (data-plan3d) ; sans elle, pas de cache
+  var VERSION_3D = (document.currentScript && document.currentScript.dataset.plan3d) || Date.now();
   'use strict';
 
   var U = 40;          // pixels par carreau (≈ 50 cm)
@@ -515,7 +517,7 @@ window.PlanSalle = (function () {
     s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
     s.onload = function () {
       var t = document.createElement('script');
-      t.src = 'plan3d.js?v=' + Date.now();   // pas de version en cache
+      t.src = 'plan3d.js?v=' + VERSION_3D;   // version = date du fichier : gardé en cache tant qu'il ne change pas
       t.onload = function () { document.dispatchEvent(new Event('centrale-vue')); };
       document.head.appendChild(t);
     };

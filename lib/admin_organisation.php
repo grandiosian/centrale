@@ -1211,7 +1211,7 @@ function page_salle(int $id): void
             </div>
         </form>
         <script type="application/json" id="donnees-plan"><?= json_encode(plan_de($salle), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>"></script>
+        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>" data-plan3d="<?= @filemtime(__DIR__ . '/../public/admin/plan3d.js') ?: 1 ?>"></script>
         <script>PlanSalle.editeur();</script>
     </main>
     <?php
@@ -1474,7 +1474,7 @@ function page_placement(int $classe_id, int $salle_id, int $groupe_id = 0): void
         </form>
         <div class="impression-titre">Plan de classe · <?= h($titre) ?> · salle <?= h($salle['nom']) ?> · <?= h(date_lisible(aujourd_hui())) ?></div>
         <script type="application/json" id="donnees-plan"><?= json_encode($donnees, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>"></script>
+        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>" data-plan3d="<?= @filemtime(__DIR__ . '/../public/admin/plan3d.js') ?: 1 ?>"></script>
         <script>PlanSalle.placement();</script>
     </main>
     <?php
@@ -1639,7 +1639,7 @@ function page_imprimer_plans(): void
         <h2 class="ne-pas-imprimer impression-apercu-titre">Aperçu <span class="discret" id="imp-feuilles"></span></h2>
         <div id="feuilles-impression" class="feuilles"></div>
         <script type="application/json" id="donnees-impression"><?= json_encode(array_map(fn($p) => ['classe' => $p['classe'], 'pastille' => $p['pastille'], 'salle' => $p['salle'], 'sous' => $p['libelle'], 'etablissement' => $p['etablissement'], 'donnees' => $p['donnees']], $plans), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>"></script>
+        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>" data-plan3d="<?= @filemtime(__DIR__ . '/../public/admin/plan3d.js') ?: 1 ?>"></script>
         <script>PlanSalle.impression();</script>
         <?php endif; ?>
     </main>

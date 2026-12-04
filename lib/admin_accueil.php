@@ -1191,7 +1191,7 @@ function page_tableau_de_bord(): void
         })();
         </script>
         <?php if ($en_cours_maintenant || ($simulation && $simulation['plan']) || $plan_suivant || $plans_classes || $cours_jour): ?>
-        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>"></script>
+        <script src="plan.js?v=<?= @filemtime(__DIR__ . '/../public/admin/plan.js') ?: 1 ?>" data-plan3d="<?= @filemtime(__DIR__ . '/../public/admin/plan3d.js') ?: 1 ?>"></script>
         <script>
         document.querySelectorAll('.plan-data').forEach(function (s) {
             try { PlanSalle.apercu(document.getElementById(s.dataset.cible), JSON.parse(s.textContent)); } catch (e) {}
@@ -1813,10 +1813,10 @@ function page_tableau_de_bord(): void
 
             /* Retour de FicheStudio (bouton « Feuille d'appel ») : #feuille=c<classe>[g<groupe>][&seance=AAAA-MM-JJ HH:MM]
                rouvre la feuille de séance de ce cours (sinon du cours du jour de cette classe, sinon de la classe). */
-            function feuilleDepuisAdresse() {
-                var m = location.hash.match(/^#feuille=c(\d+)(?:g(\d+))?(?:&seance=([^&]*))?/);
+            function feuilleDepuisAdresse(adresse) {
+                var m = (typeof adresse === 'string' ? adresse : location.hash).match(/^#feuille=c(\d+)(?:g(\d+))?(?:&seance=([^&]*))?/);
                 if (!m || !window.PlanSalle) return;
-                history.replaceState(null, '', location.pathname + location.search);
+                if (typeof adresse !== 'string') history.replaceState(history.state, '', location.pathname + location.search);
                 var cid = +m[1], gid = +(m[2] || 0), seance = m[3] ? decodeURIComponent(m[3]) : '';
                 var cj = window.dashCoursJour || {}, ks = Object.keys(cj).filter(function (k) { return cj[k].plan && cj[k].classe_id === cid && cj[k].groupe_id === gid; });
                 if (!ks.length) ks = Object.keys(cj).filter(function (k) { return cj[k].plan && cj[k].classe_id === cid; });
@@ -1838,7 +1838,67 @@ function page_tableau_de_bord(): void
                 if (v >= 0 && window.dashChoisirClasse) { window.dashChoisirClasse(String(v)); PlanSalle.feuilleSeance(pc[v].donnees); }
             }
             feuilleDepuisAdresse();
-            window.addEventListener('hashchange', feuilleDepuisAdresse);
+            window.addEventListener('hashchange', function () { feuilleDepuisAdresse(); });
+
+            /* FicheStudio par-dessus l'accueil : « Correction » (et les liens de la feuille de séance) ouvrent FicheStudio dans un
+               cadre plein écran, chargé une seule fois ; « Feuille d'appel » le cache et rouvre la feuille de séance, sans recharger
+               ni l'accueil ni FicheStudio. Le plein écran est retenu (sur cet ordinateur) : quitté au retour à la feuille d'appel,
+               remis en revenant à la correction. Précédent / Suivant du navigateur ferment / rouvrent le cadre. */
+            var cadre = null, CLE_PE = 'centrale-correction-plein-ecran', ignorerRetour = false;
+            function cadreOuvert() { return !!cadre && !cadre.hidden; }
+            function montrerCadre(adresse) {
+                var nouveau = !cadre;
+                if (nouveau) {
+                    cadre = document.createElement('iframe');
+                    cadre.id = 'cadre-fichestudio';
+                    cadre.title = 'FicheStudio';
+                    cadre.setAttribute('allow', 'fullscreen');
+                    cadre.src = adresse;   // premier chargement : pas d'entrée dans l'historique
+                    cadre.addEventListener('load', function () {
+                        // ancien FicheStudio qui revient à l'accueil dans le cadre : on referme le cadre et on suit son adresse
+                        try {
+                            var l = cadre.contentWindow.location;
+                            if (!/\/appli\.php\//.test(l.pathname)) { var h = l.hash; cadre.remove(); cadre = null; fermerCadre(h); }
+                        } catch (e) { /* autre origine : rien */ }
+                    });
+                    document.body.appendChild(cadre);
+                }
+                if (adresse && !nouveau) {
+                    try { cadre.contentWindow.location.replace(new URL(adresse, location.href).href); }   // FicheStudio déjà ouvert : hashchange
+                    catch (e) { cadre.src = adresse; }
+                }
+                cadre.hidden = false;
+                document.body.classList.add('fichestudio-ouvert');
+                try { if (localStorage.getItem(CLE_PE) === '1' && !document.fullscreenElement) cadre.requestFullscreen().catch(function () {}); } catch (e) { /* rien */ }
+                cadre.focus();
+            }
+            function fermerCadre(adresse) {
+                try { localStorage.setItem(CLE_PE, document.fullscreenElement ? '1' : ''); } catch (e) { /* rien */ }
+                if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+                if (cadre) cadre.hidden = true;
+                document.body.classList.remove('fichestudio-ouvert');
+                document.dispatchEvent(new Event('centrale-vue'));   // la salle 3D se redessine (elle était cachée)
+                if (adresse) feuilleDepuisAdresse(adresse);
+            }
+            window.centraleFicheStudio = {
+                /** Appelé par FicheStudio (bouton « Feuille d'appel ») : adresse = « #feuille=c<classe>[g<groupe>][&seance=…] ». */
+                retour: function (adresse) {
+                    fermerCadre(adresse || '');
+                    if (history.state && history.state.correction) { ignorerRetour = true; history.back(); }
+                }
+            };
+            document.addEventListener('click', function (ev) {
+                var a = ev.target.closest && ev.target.closest('a[href^="appli.php/fichestudio/#"]');
+                if (!a || a.target || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                ev.preventDefault();
+                montrerCadre(a.getAttribute('href'));
+                if (!(history.state && history.state.correction)) history.pushState({ correction: 1 }, '', location.pathname + location.search);
+            }, true);
+            window.addEventListener('popstate', function (ev) {
+                if (ignorerRetour) { ignorerRetour = false; return; }
+                if (ev.state && ev.state.correction) { if (cadre && !cadreOuvert()) montrerCadre(''); }   // Suivant : on y retourne
+                else if (cadreOuvert()) fermerCadre('');   // Précédent : retour à l'accueil
+            });
         })();
         </script>
     </main>

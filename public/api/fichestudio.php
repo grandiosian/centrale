@@ -76,8 +76,15 @@ if (isset($_GET['document'])) {
         if (!is_file($chemin)) {
             envoyer_json(404, ['ok' => false, 'erreur' => 'Document introuvable.']);
         }
+        // gardé par le navigateur, revalidé à chaque ouverture : 304 sans renvoyer les Mo du document s'il n'a pas changé
+        $etag = '"' . dechex(filemtime($chemin) ?: 0) . '-' . dechex(filesize($chemin) ?: 0) . '"';
+        header('Cache-Control: private, no-cache');
+        header('ETag: ' . $etag);
+        if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+            http_response_code(304);
+            exit;
+        }
         header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
         header('Content-Length: ' . filesize($chemin));
         readfile($chemin);
         exit;
