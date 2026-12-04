@@ -1095,7 +1095,8 @@ window.PlanSalle3D = (function () {
     if (!st.anim.actif || st.boucle) return;
     st.boucle = true;
     requestAnimationFrame(function pas() {
-      if (!st.anim.actif || !document.contains(st.renderer.domElement)) { st.boucle = false; return; }
+      // vue cachée (classe quittée sur l'accueil) : la boucle s'arrête ; elle repart quand la scène est reconstruite à l'affichage
+      if (!st.anim.actif || !document.contains(st.renderer.domElement) || !st.renderer.domElement.getClientRects().length) { st.boucle = false; return; }
       var t = performance.now() / 1000;
       var dt = Math.min(0.05, t - (st.anim.t0 || t));
       st.anim.t0 = t;
@@ -1242,6 +1243,7 @@ window.PlanSalle3D = (function () {
   function rendre(conteneur, plan, opts) {
     var st = conteneur._trois;
     if (!st) {
+      libererCachees();
       var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setClearColor(0x000000, 0);
@@ -1261,6 +1263,7 @@ window.PlanSalle3D = (function () {
         renderer: renderer, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400), ray: new THREE.Raycaster(),
         azimut: 0, elev: 34, zoom: 1, angleBase: null, glisse: null, deplacement: 0,
       };
+      if (conteneur._vueGardee) { Object.assign(st, conteneur._vueGardee); conteneur._vueGardee = null; }   // vue libérée puis rouverte
       canvas.addEventListener('pointerdown', function (ev) {
         st.deplacement = 0;
         canvas.setPointerCapture(ev.pointerId);
@@ -1345,8 +1348,43 @@ window.PlanSalle3D = (function () {
     st.plan = plan;
     // un nouveau réglage d'angle (curseur) remet la vue sur cet angle
     if (st.angleBase !== plan.angle) { st.angleBase = plan.angle; st.azimut = plan.angle || 0; }
+    viderScene(st.scene);   // l'ancienne scène libère sa mémoire graphique
     st.scene = construire(st, plan);
     rafraichir(conteneur);
+  }
+
+  /** Libère la mémoire graphique d'une scène (géométries, matériaux, textures) avant d'en construire une autre. */
+  function viderScene(scene) {
+    if (!scene) return;
+    scene.traverse(function (o) {
+      if (o.geometry) o.geometry.dispose();
+      (o.material ? [].concat(o.material) : []).forEach(function (m) {
+        Object.keys(m).forEach(function (k) { if (m[k] && m[k].isTexture) m[k].dispose(); });
+        m.dispose();
+      });
+    });
+  }
+
+  /** Le navigateur n'ouvre qu'une quinzaine de vues 3D à la fois : au-delà de VUES_MAX, les vues cachées vues il y a le plus
+   *  longtemps sont fermées (leur angle et leur zoom sont gardés, elles se rouvrent quand on les montre). */
+  var VUES_MAX = 6;
+  function libererCachees() {
+    var vues = Array.prototype.filter.call(document.querySelectorAll('.plan-trois'), function (c) { return c._trois; });
+    var cachees = vues.filter(function (c) { return !c.getClientRects().length; })
+      .sort(function (a, b) { return (a._trois.vu || 0) - (b._trois.vu || 0); });
+    for (var n = vues.length; n >= VUES_MAX && cachees.length; n--) liberer(cachees.shift());
+  }
+  function liberer(conteneur) {
+    var st = conteneur._trois;
+    if (!st) return;
+    if (st.animation) cancelAnimationFrame(st.animation);
+    st.anim && (st.anim.actif = false);
+    viderScene(st.scene);
+    st.renderer.dispose();
+    st.renderer.forceContextLoss();
+    st.renderer.domElement.remove();
+    conteneur._vueGardee = { azimut: st.azimut, elev: st.elev, zoom: st.zoom, angleBase: st.angleBase };
+    conteneur._trois = null;
   }
 
   /** Recentre la salle : vue d'origine (zoom, angle, hauteur), cadrée au centre. Touche F ou double-clic. */
@@ -1371,6 +1409,7 @@ window.PlanSalle3D = (function () {
     cadrer(st, st.plan, w, h);
     masquer(st);
     st.renderer.render(st.scene, st.camera);
+    st.vu = performance.now();
   }
 
   // la salle suit la taille de la fenêtre
@@ -1384,6 +1423,7 @@ window.PlanSalle3D = (function () {
     document.querySelectorAll('.plan-trois').forEach(function (c) {
       var st = c._trois;
       if (!st || !st.plan) return;
+      viderScene(st.scene);
       st.scene = construire(st, st.plan);
       rafraichir(c);
     });

@@ -4111,11 +4111,18 @@ window.PlanSalle = (function () {
         },
       });
     }
+    // Un aperçu caché (réserve de l'accueil, panneau fermé) ne se redessine pas : il est seulement marqué « à refaire »
+    // et se redessine quand il réapparaît. Sans cela, chaque changement de classe reconstruisait toutes les salles 3D déjà vues.
+    var bloc = svg.parentNode, aRefaire = false;
+    function visible() { return !!bloc && bloc.isConnected && bloc.getClientRects().length > 0; }
     var rendreDessin = rendre;
     rendre = function () {
+      if (!visible()) { aRefaire = true; return; }
+      aRefaire = false;
       rendreDessin();
       if (svg.closest('#dash-plan')) { planAccueil = { svg: svg, d: d, carte: carte }; majWidgetFeuille(); }
     };
+    if (bloc && window.ResizeObserver) new ResizeObserver(function () { if (aRefaire && visible()) rendre(); }).observe(bloc);
     rendre();
     document.addEventListener('centrale-appel', function () { if (svg.closest('#dash-plan')) majWidgetFeuille(); });
     document.addEventListener('centrale-noms', rendre);   // redessine quand les noms locaux sont chargés
