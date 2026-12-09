@@ -6,7 +6,8 @@
  * GET  → { ok, classes: [{ id: "c5", nom, court, niveau, etablissement, groupes: [{ id: "c5g2", nom }] }],
  *          cours: { cible, libelle, debut, fin, maintenant } | null,      (cours en cours, sinon le prochain du jour)
  *          avancement: { "<cible>": { "<document>": {…} } } }
- * POST { cible, doc, avancement: {…} | null }  → enregistre (ou efface) l'avancement d'une classe pour un document.
+ * POST { cible, doc, avancement: {…} | null, age? }  → enregistre (ou efface) l'avancement d'une classe pour un document
+ *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
  * GET  ?documents                → { ok, documents: [{ nom, taille, maj }] }  documents de l'enseignant (.fstudio)
  * GET  ?document=<nom>           → le document (JSON FicheStudio, images intégrées)
  * POST ?document=<nom>           (corps : le document en JSON) → l'enregistre ; ?document=<nom>&supprimer → le retire
@@ -21,13 +22,7 @@ require_once __DIR__ . '/../../lib/simulation.php';
 
 header('X-Content-Type-Options: nosniff');
 
-$enseignant = false;
-if (isset($_COOKIE['centrale_admin']) && preg_match('/^[A-Za-z0-9,-]{16,128}$/', (string) $_COOKIE['centrale_admin'])) {
-    session_name('centrale_admin');
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => est_https()]);
-    session_start(['read_and_close' => true]);
-    $enseignant = !empty($_SESSION['admin']);
-}
+$enseignant = session_enseignant();   // prolonge la session (lib/commun.php)
 if (!$enseignant) {
     envoyer_json(401, ['ok' => false, 'erreur' => "Connectez-vous à l'espace enseignant de la Centrale."]);
 }
@@ -135,6 +130,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         envoyer_json(400, ['ok' => false, 'erreur' => 'Classe ou document inconnu.']);
     }
     $av = $e['avancement'] ?? null;
+    // Envoi retardé (gardé sur un poste pendant une coupure ou une session expirée) : « age » = millisecondes depuis la
+    // modification, mesurées sur l'horloge du poste (pas d'écart d'heure). Si la Centrale a reçu entre-temps une version
+    // plus récente (autre poste), on la garde : 409. Marge de 2 min pour les envois ordinaires qui se croisent.
+    if (isset($e['age']) && is_numeric($e['age'])) {
+        $modifie = time() - (int) round(max(0, (float) $e['age']) / 1000);
+        $st = $pdo->prepare('SELECT maj FROM fichestudio_avancement WHERE cible = ? AND doc = ?');
+        $st->execute([$cible, $doc]);
+        $maj = $st->fetchColumn();
+        if ($maj !== false && (int) $maj > $modifie + 120) {
+            envoyer_json(409, ['ok' => false, 'erreur' => 'Une version plus récente est déjà enregistrée.', 'maj' => (int) $maj]);
+        }
+    }
     if ($av === null) {
         $pdo->prepare('DELETE FROM fichestudio_avancement WHERE cible = ? AND doc = ?')->execute([$cible, $doc]);
     } elseif (is_array($av)) {

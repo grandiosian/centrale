@@ -13,12 +13,6 @@ declare(strict_types=1);
 require __DIR__ . '/../../lib/api.php';
 
 header('X-Content-Type-Options: nosniff');
-$enseignant = false;
 // On ne crée pas de session : on lit seulement celle de l'espace enseignant si son cookie est présent
-if (isset($_COOKIE['centrale_admin']) && preg_match('/^[A-Za-z0-9,-]{16,128}$/', (string) $_COOKIE['centrale_admin'])) {
-    session_name('centrale_admin');
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => est_https()]);
-    session_start(['read_and_close' => true]);
-    $enseignant = !empty($_SESSION['admin']);
-}
+$enseignant = session_enseignant();   // prolonge la session (lib/commun.php)
 envoyer_json(200, ['ok' => true, 'enseignant' => $enseignant]);

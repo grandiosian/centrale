@@ -1894,6 +1894,50 @@ function est_https(): bool
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 }
 
+/**
+ * Session de l'espace enseignant (cookie centrale_admin). Elle doit tenir toute une journée de cours : sans réglage,
+ * PHP efface les sessions inactives depuis 24 min (session.gc_maxlifetime d'alwaysdata), et les sauvegardes de
+ * FicheStudio (repères de fin de cours) étaient refusées en silence le 9/12/2026 de 8 h 32 à 12 h 53.
+ * Les sessions sont donc rangées à part, dans data/sessions/ (hors racine web, jamais touché par le déploiement),
+ * avec leur propre durée : DUREE_SESSION_ENSEIGNANT après la dernière requête.
+ */
+const DUREE_SESSION_ENSEIGNANT = 14 * 3600;
+
+function configurer_session_enseignant(): void
+{
+    $dossier = DOSSIER_DATA . '/sessions';
+    if (!is_dir($dossier)) {
+        @mkdir($dossier, 0700, true);
+    }
+    if (is_dir($dossier) && is_writable($dossier)) {
+        session_save_path($dossier);
+    }
+    ini_set('session.gc_maxlifetime', (string) DUREE_SESSION_ENSEIGNANT);
+    session_name('centrale_admin');
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => est_https()]);
+}
+
+/**
+ * Pour les API réservées à l'enseignant : vrai si la session enseignant est ouverte. On n'en crée pas ; si elle
+ * existe, on la prolonge (session_write_close sans changement remet sa date à jour), puis on la referme aussitôt
+ * pour ne pas bloquer les requêtes suivantes.
+ */
+function session_enseignant(): bool
+{
+    if (!isset($_COOKIE['centrale_admin']) || !preg_match('/^[A-Za-z0-9,-]{16,128}$/', (string) $_COOKIE['centrale_admin'])) {
+        return false;
+    }
+    configurer_session_enseignant();
+    session_start();
+    $ok = !empty($_SESSION['admin']);
+    if (!$ok && !$_SESSION) {
+        session_abort();   // cookie périmé : on ne crée pas de session vide
+    } else {
+        session_write_close();
+    }
+    return $ok;
+}
+
 /** Adresse de base du site, ex. https://moncompte.alwaysdata.net */
 function url_base(): string
 {

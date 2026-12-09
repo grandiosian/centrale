@@ -30,12 +30,7 @@ header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 
-session_name('centrale_admin');
-session_set_cookie_params([
-    'httponly' => true,
-    'samesite' => 'Strict',
-    'secure'   => est_https(),
-]);
+configurer_session_enseignant();   // durée d'une journée de cours, sessions dans data/sessions (lib/commun.php)
 session_start();
 
 if (empty($_SESSION['csrf'])) {

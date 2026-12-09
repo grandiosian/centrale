@@ -26,13 +26,7 @@ function refuser(int $statut, string $message): never
 }
 
 // Session enseignant : lue seulement (comme api/enseignant.php), jamais créée ici
-$enseignant = false;
-if (isset($_COOKIE['centrale_admin']) && preg_match('/^[A-Za-z0-9,-]{16,128}$/', (string) $_COOKIE['centrale_admin'])) {
-    session_name('centrale_admin');
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => est_https()]);
-    session_start(['read_and_close' => true]);
-    $enseignant = !empty($_SESSION['admin']);
-}
+$enseignant = session_enseignant();   // prolonge la session (lib/commun.php)
 if (!$enseignant) {
     header('Cache-Control: no-store');
     header('Location: ' . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/appli.php'), '/') . '/');   // page de connexion

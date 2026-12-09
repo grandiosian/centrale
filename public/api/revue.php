@@ -14,13 +14,7 @@ require __DIR__ . '/../../lib/api.php';
 
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
-$enseignant = false;
-if (isset($_COOKIE['centrale_admin']) && preg_match('/^[A-Za-z0-9,-]{16,128}$/', (string) $_COOKIE['centrale_admin'])) {
-    session_name('centrale_admin');
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => est_https()]);
-    session_start(['read_and_close' => true]);
-    $enseignant = !empty($_SESSION['admin']);
-}
+$enseignant = session_enseignant();   // prolonge la session (lib/commun.php)
 if (!$enseignant) {
     envoyer_json(403, ['ok' => false, 'erreur' => 'Réservé à l’espace enseignant (connectez-vous sur la Centrale).']);
 }
