@@ -25,6 +25,7 @@ require __DIR__ . '/../../lib/admin_catalogue.php';
 require __DIR__ . '/../../lib/admin_inspecter.php';
 require __DIR__ . '/../../lib/admin_progression.php';
 require __DIR__ . '/../../lib/admin_hors_ligne.php';
+require __DIR__ . '/../../lib/admin_secours.php';      // minuteur d'évaluation, Centrale de secours (fichier HTML hors ligne)
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -712,6 +713,10 @@ if ($page === 'export') {
     exporter_classe((int) ($_GET['id'] ?? 0));
 }
 
+if ($page === 'secours_donnees') {
+    envoyer_donnees_secours();   // données du serveur pour la Centrale de secours (lib/admin_secours.php)
+}
+
 /* ======================================================================
    Pages
    ====================================================================== */
@@ -741,6 +746,8 @@ match ($page) {
     'import'   => page_import(),
     'classes'  => page_classes(),
     'reglages' => page_reglages(),
+    'minuteur' => page_minuteur(),           // minuteur d'évaluation : lib/admin_secours.php
+    'secours'  => page_secours(),            // Centrale de secours (fichier HTML hors ligne) : lib/admin_secours.php
     default  => page_tableau_de_bord(),
 };
 
@@ -1638,7 +1645,7 @@ function messages(): void
 function barre(string $actif = 'classes'): void
 {
     $liens = ['accueil' => ['./', 'Accueil'], 'classes' => ['./?p=classes', 'Classes'], 'edt' => ['./?p=edt', 'Emploi du temps'], 'etablissements' => ['./?p=etablissements', 'Établissements'],
-              'applications' => ['./?p=applications', 'Applications'], 'ateliers' => ['./?p=ateliers', 'Ateliers'], 'calendrier' => ['./?p=calendrier', 'Calendrier'], 'parcours' => ['./?p=parcours', 'Parcours'], 'competences' => ['./?p=competences', 'Compétences'], 'suivi' => ['./?p=suivi', 'Suivi'],
+              'applications' => ['./?p=applications', 'Applications'], 'ateliers' => ['./?p=ateliers', 'Ateliers'], 'calendrier' => ['./?p=calendrier', 'Calendrier'], 'parcours' => ['./?p=parcours', 'Parcours'], 'competences' => ['./?p=competences', 'Compétences'], 'suivi' => ['./?p=suivi', 'Suivi'], 'minuteur' => ['./?p=minuteur', 'Minuteur'],
               'fichiers' => ['./?p=fichiers', 'Fichiers'], 'reglages' => ['./?p=reglages', 'Réglages']];
     ?>
     <header class="barre">
@@ -1709,7 +1716,8 @@ function barre_pied(): void
                     <?= h($noms[$nom] ?? $nom) ?> <code><?= h($c['commit'] ?: '?') ?></code></span>
             <?php endforeach; ?>
             <span class="pied-serveur" title="Heure du serveur (fuseau de l'établissement) et version de PHP">PHP <?= h(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION) ?> · <?= h((new DateTimeImmutable('now', fuseau()))->format('H:i')) ?></span>
-            <a class="pied-lien" href="../passerelle/" target="_blank">Passerelle</a>
+            <a class="pied-lien" href="./?p=secours" title="Fichier à garder sur l'ordinateur : emploi du temps, classes, plans, calendrier, minuteur… sans internet">Copie de secours</a>
+            <a class="pied-passerelle" href="../passerelle/" target="_blank">Passerelle</a>
         <?php endif; ?>
     </footer>
     <?php

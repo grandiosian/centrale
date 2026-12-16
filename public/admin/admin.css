@@ -2894,3 +2894,12 @@ body.revue-ouverte { overflow: hidden; }
 .bilan-scan { margin: 6px 0; }
 .liste-jamais { margin: 6px 0; padding-left: 18px; font-size: .86rem; }
 .au-calendrier { margin-left: 6px; font-size: .75rem; color: var(--discret, #6b7280); white-space: nowrap; }
+
+/* Minuteur d'évaluation (?p=minuteur, minuteur.js) et Centrale de secours (?p=secours, secours.js) : lib/admin_secours.php */
+main.page-minuteur { max-width: 1100px; padding-top: 16px; }
+main.secours { max-width: 820px; }
+.liste-secours { margin: 6px 0; padding-left: 20px; }
+.liste-secours li { margin: 6px 0; }
+.actions-secours { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
+.pied-passerelle { color: inherit; }
+@media (max-width: 700px) { .pied-passerelle { display: none; } }
