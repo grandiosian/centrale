@@ -1019,8 +1019,9 @@ function page_tableau_de_bord(): void
                                         : 'Aucun atelier courant pour cette classe. ') . 'Le bouton ouvre FicheStudio avec la classe choisie (' . $moment . ').';
                                 endif; ?>
                                 <div class="dash-presentation-groupe" id="dash-correction">
-                                    <a class="dash-widget dash-presentation<?= $fi['doc'] ? '' : ' sans-fiche' ?>" href="<?= h($href_pres) ?>" title="<?= h($titre_pres) ?>"><?= dash_icone('presentation') ?>
-                                        <span>Correction <?= $pastille_pres ?> <small><?= h(mb_strimwidth($libelle_pres, 0, 30, '…')) ?></small><?= $fi['doc'] ? '' : ' <em>sans fiche</em>' ?></span></a>
+                                    <?php $liseré_pres = preg_match('/--niv:([^;"]+)/', $pastille_pres, $m_niv) ? $m_niv[1] : ''; ?>
+                                    <a class="dash-widget dash-presentation<?= $fi['doc'] ? '' : ' sans-fiche' ?>" href="<?= h($href_pres) ?>" title="<?= h($titre_pres) ?>"<?= $liseré_pres !== '' ? ' style="--liseré:' . h($liseré_pres) . '"' : '' ?>><?= dash_icone('presentation') ?>
+                                        <span>Correction <?= $pastille_pres ?> <small><?= h(mb_strimwidth($libelle_pres, 0, 70, '…')) ?></small><?= $fi['doc'] ? '' : ' <em>sans fiche</em>' ?></span></a>
                                     <?php /* toujours là (caché sans atelier courant) : le choix d'une autre classe peut l'afficher */ ?>
                                         <details class="dash-associer"<?= $at_pres ? '' : ' hidden' ?>>
                                             <summary class="dash-widget" title="Version papier de « <?= h($at_pres['titre'] ?? '') ?> » : choisir le document FicheStudio" aria-label="Choisir la version papier">✎</summary>
@@ -1645,11 +1646,12 @@ function page_tableau_de_bord(): void
                     var lien = corr.querySelector('a.dash-presentation'), ed = corr.querySelector('details.dash-associer');
                     var f = ed && ed.querySelector('form');
                     if (!corrInitial) corrInitial = { cache: corr.hidden, href: lien.getAttribute('href'), title: lien.title, span: lien.querySelector('span').innerHTML,
-                        sans: lien.classList.contains('sans-fiche'), ed: ed && { cache: ed.hidden, title: ed.querySelector('summary').title, cle: f.cle.value,
+                        sans: lien.classList.contains('sans-fiche'), liseré: lien.style.getPropertyValue('--liseré'), ed: ed && { cache: ed.hidden, title: ed.querySelector('summary').title, cle: f.cle.value,
                         p: f.querySelector('p').innerHTML, doc: f.doc.value } };
                     var i = corrInitial;
                     if (!p) {
                         corr.hidden = i.cache; lien.setAttribute('href', i.href); lien.title = i.title; lien.querySelector('span').innerHTML = i.span;
+                        if (i.liseré) lien.style.setProperty('--liseré', i.liseré); else lien.style.removeProperty('--liseré');
                         lien.classList.toggle('sans-fiche', i.sans);
                         if (ed) { ed.hidden = i.ed.cache; ed.open = false; ed.querySelector('summary').title = i.ed.title; f.cle.value = i.ed.cle; f.querySelector('p').innerHTML = i.ed.p; f.doc.value = i.ed.doc; }
                         return;
@@ -1658,7 +1660,7 @@ function page_tableau_de_bord(): void
                     var source = at ? ({ calendrier: 'calendrier de la classe', parcours: 'parcours de la classe', plateforme: 'travail des élèves' }[at.source] || '') : '';
                     var seance = c.seance ? '&seance=' + encodeURIComponent(c.seance) : '', moment = c.moment || '';
                     var docN = fi.doc ? String(fi.doc).replace(/\.fstudio$/i, '') : '', libelle = at ? at.titre : (docN || 'choisir');
-                    if (libelle.length > 30) libelle = libelle.slice(0, 29) + '…';
+                    if (libelle.length > 70) libelle = libelle.slice(0, 69) + '…';
                     if (fi.doc) {
                         var po = fi.position, ou = po ? po.feuille + (po.total ? ', étape ' + po.etape + ' / ' + po.total : po.etape ? ', étape ' + po.etape : '') : '';
                         lien.setAttribute('href', 'appli.php/fichestudio/#presenter=' + encodeURIComponent(fi.fichier) + '&classe=' + encodeURIComponent(fi.cible) + '&lancer=correction' + seance);
@@ -1673,6 +1675,8 @@ function page_tableau_de_bord(): void
                     }
                     lien.classList.toggle('sans-fiche', !fi.doc);
                     lien.querySelector('span').innerHTML = 'Correction ' + p.pastille + ' <small>' + esc(libelle) + '</small>' + (fi.doc ? '' : ' <em>sans fiche</em>');
+                    var niv = /--niv:([^;"]+)/.exec(p.pastille || '');   // liseré de la couleur de la classe
+                    if (niv) lien.style.setProperty('--liseré', niv[1]); else lien.style.removeProperty('--liseré');
                     corr.hidden = false;
                     if (ed) {
                         ed.hidden = !at; ed.open = false;
