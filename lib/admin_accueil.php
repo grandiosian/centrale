@@ -6,15 +6,40 @@
  */
 declare(strict_types=1);
 
-/** Toutes les séances d'une semaine, tous établissements confondus, avec leurs heures réelles. */
-function seances_semaine_tous(string $lundi): array
+/**
+ * Classes montrées par l'accueil : 'reelles' (vos vraies classes, par défaut) ou 'simulees' (5SIM, 4SIM, classes TEST…).
+ * Choisi avec le gros interrupteur en haut à gauche (?classes=reelles|simulees), gardé par l'ordinateur (cookie).
+ * Les deux ne sont jamais mélangées : cours du jour, prochains cours, horloge, « Voir une classe », à valider, calendrier.
+ */
+function mode_classes_accueil(): string
+{
+    static $mode = null;
+    if ($mode !== null) {
+        return $mode;
+    }
+    $demande = (string) ($_GET['classes'] ?? '');
+    if (in_array($demande, ['reelles', 'simulees'], true)) {
+        setcookie('centrale_accueil_classes', $demande, ['expires' => time() + 365 * 86400, 'path' => '/', 'samesite' => 'Lax', 'secure' => est_https(), 'httponly' => true]);
+        return $mode = $demande;
+    }
+    return $mode = (($_COOKIE['centrale_accueil_classes'] ?? '') === 'simulees' ? 'simulees' : 'reelles');
+}
+
+/** Classe fictive : simulée (5SIM…), de test (TEST, 4TEST…) ou rangée dans le Collège SIM. */
+function classe_est_fictive(string $classe, string $etablissement = ''): bool
+{
+    return est_classe_test($classe) || ($etablissement !== '' && est_etablissement_simule($etablissement));
+}
+
+/** Toutes les séances d'une semaine, tous établissements confondus, avec leurs heures réelles. $simulees : seulement le Collège SIM. */
+function seances_semaine_tous(string $lundi, bool $simulees = false): array
 {
     $res = [];
     $vacances = [];
     $samedi = false;
     foreach (db()->query('SELECT * FROM etablissements ORDER BY nom')->fetchAll() as $e) {
-        if (est_etablissement_simule($e['nom'])) {
-            continue;   // classes simulées : seulement dans « Les cours aujourd'hui » et « Voir une classe », pas dans le calendrier ni l'horloge
+        if (est_etablissement_simule($e['nom']) !== $simulees) {
+            continue;   // vraies classes et classes simulées ne se mélangent pas (interrupteur de l'accueil)
         }
         $samedi = $samedi || (bool) $e['samedi'];
         $creneaux = creneaux_de((int) $e['id']);
@@ -438,19 +463,21 @@ function themes_apercu(): array
 function page_tableau_de_bord(): void
 {
     completer_classes_simulees();   // classes simulées sans Collège SIM ni plan : on les y range
+    $simu = mode_classes_accueil() === 'simulees';
+    $garder = fn(string $classe, string $etab = '') => classe_est_fictive(explode(' · ', $classe)[0], $etab) === $simu;   // l'accueil ne montre qu'un des deux mondes
     $pdo = db();
     $aujourdhui = aujourd_hui();
     $lundi = lundi_de(date_valide((string) ($_GET['semaine'] ?? '')) ? (string) $_GET['semaine'] : $aujourdhui);
     $etabs = $pdo->query('SELECT * FROM etablissements ORDER BY nom')->fetchAll();
-    $sem = seances_semaine_tous($lundi);
+    $sem = seances_semaine_tous($lundi, $simu);
     $maintenant = new DateTimeImmutable('now', fuseau());
     $heure = $maintenant->format('H:i');
 
     // Prochains cours : à partir de maintenant, sur trois semaines
     $prochains = [];
-    foreach ([$lundi === lundi_de($aujourdhui) ? $sem : seances_semaine_tous(lundi_de($aujourdhui)),
-              seances_semaine_tous(ajouter_jours(lundi_de($aujourdhui), 7)),
-              seances_semaine_tous(ajouter_jours(lundi_de($aujourdhui), 14))] as $bloc) {
+    foreach ([$lundi === lundi_de($aujourdhui) ? $sem : seances_semaine_tous(lundi_de($aujourdhui), $simu),
+              seances_semaine_tous(ajouter_jours(lundi_de($aujourdhui), 7), $simu),
+              seances_semaine_tous(ajouter_jours(lundi_de($aujourdhui), 14), $simu)] as $bloc) {
         foreach ($bloc['seances'] as $s) {
             if ($s['date'] > $aujourdhui || ($s['date'] === $aujourdhui && $s['fin'] > $heure)) {
                 $prochains[$s['cle'] . $s['etablissement_id']] = $s;
@@ -473,6 +500,9 @@ function page_tableau_de_bord(): void
             continue;
         }
         foreach (a_valider_parcours($parc) as $it) {
+            if (!$garder((string) ($it['classe']['nom'] ?? ''))) {
+                continue;
+            }
             $a_valider[] = $it + ['pid' => (int) $pid, 'pnom' => $parc['nom'],
                                   'etape_titre' => $parc['etapes'][$it['ordre']]['titre'] ?? ('Étape ' . ($it['ordre'] + 1))];
         }
@@ -495,14 +525,20 @@ function page_tableau_de_bord(): void
     // sinon une classe qui a un cours dans une salle dessinée (on montre la pièce), sinon n'importe quelle classe.
     $simulation = null;
     $exige_plac = true;
-    $cand = $pdo->query("SELECT classe_id, salle_id, groupe_id FROM placements GROUP BY classe_id, salle_id, groupe_id ORDER BY RANDOM() LIMIT 1")->fetch();
+    // (seulement parmi les classes de l'interrupteur : vraies ou simulées)
+    $du_mode = fn(array $lignes) => array_values(array_filter($lignes, fn($l) => $garder((string) $l['nom'], (string) $l['etab'])))[0] ?? null;
+    $cand = $du_mode($pdo->query("SELECT p.classe_id, p.salle_id, p.groupe_id, cl.nom, COALESCE(e.nom, '') AS etab FROM placements p
+                                  JOIN classes cl ON cl.id = p.classe_id LEFT JOIN etablissements e ON e.id = cl.etablissement_id
+                                  GROUP BY p.classe_id, p.salle_id, p.groupe_id ORDER BY RANDOM()")->fetchAll());
     if (!$cand) {
         $exige_plac = false;
-        $cand = $pdo->query("SELECT DISTINCT c.classe_id, c.salle_id, COALESCE(c.groupe_id, 0) AS groupe_id
-                             FROM cours c JOIN salles s ON s.id = c.salle_id WHERE COALESCE(s.plan, '') <> '' ORDER BY RANDOM() LIMIT 1")->fetch();
+        $cand = $du_mode($pdo->query("SELECT DISTINCT c.classe_id, c.salle_id, COALESCE(c.groupe_id, 0) AS groupe_id, cl.nom, COALESCE(e.nom, '') AS etab
+                             FROM cours c JOIN salles s ON s.id = c.salle_id JOIN classes cl ON cl.id = c.classe_id LEFT JOIN etablissements e ON e.id = cl.etablissement_id
+                             WHERE COALESCE(s.plan, '') <> '' ORDER BY RANDOM()")->fetchAll());
     }
     if (!$cand) {
-        $c = $pdo->query("SELECT id FROM classes WHERE nom <> 'TEST' ORDER BY RANDOM() LIMIT 1")->fetch();
+        $c = $du_mode($pdo->query("SELECT cl.id, cl.nom, COALESCE(e.nom, '') AS etab FROM classes cl LEFT JOIN etablissements e ON e.id = cl.etablissement_id
+                                   WHERE cl.nom <> 'TEST' ORDER BY RANDOM()")->fetchAll());
         if ($c) {
             $cand = ['classe_id' => (int) $c['id'], 'salle_id' => 0, 'groupe_id' => 0];
         }
@@ -597,7 +633,7 @@ function page_tableau_de_bord(): void
                     : (in_array($cours_ctx, $en_cours_maintenant, true) ? 'cours en cours'
                     : 'prochain cours, ' . mb_strtolower(quand_seance($cours_ctx['date'], $aujourdhui)) . ' à ' . $cours_ctx['debut'])];
         }
-        $contextes = array_values($contextes);
+        $contextes = array_values(array_filter($contextes, fn($ctx) => $garder($ctx['classe'], $ctx['college'])));
         usort($contextes, fn($a, $b) => strcasecmp($a['college'], $b['college']) ?: strcasecmp($a['classe'], $b['classe']) ?: strcasecmp($a['pastille'], $b['pastille']));
         $plans_classes = $contextes;
         $suivant_jours = $suivant ? (int) round((strtotime($suivant['date']) - strtotime($aujourdhui)) / 86400) : 0;
@@ -617,7 +653,7 @@ function page_tableau_de_bord(): void
         $jours_cj = [];
         $lundi_cj = lundi_de($aujourdhui);
         $dates_cj = array_map(fn($i) => ajouter_jours($lundi_cj, $i), range(0, 4));
-        if (seances_du_jour(ajouter_jours($lundi_cj, 5))) {
+        if (array_filter(seances_du_jour(ajouter_jours($lundi_cj, 5)), fn($s) => $garder((string) $s['classe'], (string) $s['etablissement']))) {
             $dates_cj[] = ajouter_jours($lundi_cj, 5);
         }
         if (!in_array($aujourdhui, $dates_cj, true)) {
@@ -626,6 +662,9 @@ function page_tableau_de_bord(): void
         foreach ($dates_cj as $date_cj) {
             $grilles_jour = [];
             foreach (seances_du_jour($date_cj) as $s) {
+                if (!$garder((string) $s['classe'], (string) $s['etablissement'])) {
+                    continue;   // l'autre monde (vraies classes / classes simulées) : interrupteur de l'accueil
+                }
                 $k = count($cours_jour);
                 $plan = donnees_plan_seance($s) ?? donnees_plan_seance($s, false);   // sans élèves placés : la salle vide
                 if ($plan) {
@@ -661,10 +700,10 @@ function page_tableau_de_bord(): void
             }
             // les vraies classes d'abord ; les classes simulées (cours tous les jours) à la fin, sous leur propre titre
             uasort($grilles_jour, fn($a, $b) => $a['simule'] <=> $b['simule']);
-            $jour_reel = (bool) array_filter($grilles_jour, fn($g) => !$g['simule']);
+            $jour_reel = (bool) $grilles_jour;   // un seul monde à la fois : il y a cours, ou pas
             $ks = array_merge(...array_values(array_map(fn($g) => array_column($g['seances'], 'k'), $grilles_jour)) ?: [[]]);
             $jours_cj[$date_cj] = ['grilles' => $grilles_jour, 'jour_reel' => $jour_reel,
-                'sans_cours' => $jour_reel ? [] : pourquoi_pas_de_cours($date_cj),
+                'sans_cours' => $jour_reel || $simu ? [] : pourquoi_pas_de_cours($date_cj),
                 'n' => count(array_filter($ks, fn($k) => !$cours_jour[$k]['annule'])),
                 'court' => JOURS_COURTS[jour_semaine($date_cj)] ?? 'Dim',
                 'titre' => $date_cj === $aujourdhui ? 'Les cours aujourd’hui'
@@ -673,8 +712,9 @@ function page_tableau_de_bord(): void
         }
         ?>
         <div class="dashboard" id="dashboard">
-            <div class="dash-vue" id="dash-vue">
+            <div class="dash-vue<?= $simu ? ' mode-simule' : '' ?>" id="dash-vue">
                 <div class="dash-plan" id="dash-plan"></div>
+                <?php if ($simu): ?><p class="bandeau-simule" role="status">Classes simulées — élèves fictifs, rien de réel ici</p><?php endif; ?>
                 <div class="dash-vide" id="dash-vide">
                     <div>
                         <p class="dash-vide-titre">Pas de cours en ce moment</p>
@@ -685,6 +725,15 @@ function page_tableau_de_bord(): void
                 </div>
                 <nav class="dash-widgets" aria-label="Accès rapide">
                     <div class="dz dz-haut-centre">
+                        <?php /* Gros interrupteur : l'accueil montre soit les vraies classes, soit les classes simulées (jamais les deux) */ ?>
+                        <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
+                            <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
+                               title="Vos classes : cours, plans, élèves à valider">
+                                <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
+                            <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
+                               title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
+                                <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
+                        </div>
                         <button type="button" class="dash-widget dash-alerte" id="dash-alerte" data-panneau="alerte-detail" data-titre="Session non désanonymisée" hidden>
                             <?= dash_icone('alerte') ?>
                             <span><strong>Session non désanonymisée</strong><small>Charger les noms des classes</small></span>
@@ -742,7 +791,8 @@ function page_tableau_de_bord(): void
                                     <div class="cj-jour" data-jour="<?= h($date_cj) ?>"<?= $date_cj === $aujourdhui ? '' : ' hidden' ?>>
                                     <?php if (!$jcj['jour_reel']): ?>
                                         <div class="cj-rien">
-                                            <p><?= $date_cj === $aujourdhui ? 'Pas de cours de vos classes aujourd’hui.' : 'Pas de cours de vos classes ce jour-là.' ?></p>
+                                            <p><?= $simu ? ($date_cj === $aujourdhui ? 'Pas de cours simulé aujourd’hui.' : 'Pas de cours simulé ce jour-là.')
+                                                : ($date_cj === $aujourdhui ? 'Pas de cours de vos classes aujourd’hui.' : 'Pas de cours de vos classes ce jour-là.') ?></p>
                                             <?php if ($jcj['sans_cours']): ?>
                                                 <ul class="cj-pourquoi">
                                                     <?php foreach ($jcj['sans_cours'] as $x): ?>
