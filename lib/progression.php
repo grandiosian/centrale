@@ -426,6 +426,9 @@ function cartes_parcours_calendrier(array $eleve, array $prog, bool $vue_prof): 
             'apps' => array_values(array_unique(array_filter(array_column($acts, 'app')))),   // icônes des applications du parcours
             'taux' => round(array_sum(array_column($etats, 'taux')) / count($etats), 3),
             'terminees' => $faites, 'total' => count($acts), 'maj' => null, 'activites' => $acts,
+            'mode' => (string) $p['mode'],
+            // parcours en équipe : l'équipe de l'élève (coéquipiers, rôles) et le dossier de projet partagé (portail)
+            'equipe' => $p['mode'] === 'equipe' ? equipe_pour_eleve($eleve, $p, $proprio) : null,
             'disponible' => $ouvert,
             'disponible_le' => $ouvert ? null : (new DateTimeImmutable($d['ouvre_le'] . ' 00:00', fuseau()))->getTimestamp(),
         ];

@@ -289,6 +289,7 @@ if ($action !== null) {
     action_progression($action);  // progression des ateliers d'une classe (dates d'ouverture)
     action_accueil($action);      // accueil : version papier (FicheStudio) d'un atelier
     action_hors_ligne($action);   // ateliers hors ligne (portables), validation des étapes par l'enseignant
+    action_projets($action);      // dossiers de projet : recopier le dossier d'une ancienne équipe
 
     switch ($action) {
         case 'deconnexion':

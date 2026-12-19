@@ -460,6 +460,14 @@ function creer_tables(PDO $pdo): void
         ordre     INTEGER NOT NULL DEFAULT 0
     )");
     ajouter_colonne($pdo, 'eleves', 'equipe_id', 'INTEGER REFERENCES equipes(id) ON DELETE SET NULL');
+    // Équipe refaite alors que son dossier de projet a du travail : gardée « ancienne » (archivee = date) avec ses membres
+    // d'alors (JSON d'identifiants d'élèves), pour que l'enseignant retrouve le dossier ; jamais proposée aux élèves.
+    ajouter_colonne($pdo, 'equipes', 'archivee', 'INTEGER NOT NULL DEFAULT 0');
+    ajouter_colonne($pdo, 'equipes', 'membres', "TEXT NOT NULL DEFAULT ''");
+    // Îlot du plan de classe d'où vient l'équipe (« îlot 3 »), vide pour une équipe tirée au hasard ou faite à la main
+    ajouter_colonne($pdo, 'equipes', 'ilot', "TEXT NOT NULL DEFAULT ''");
+    // Rôle de l'élève dans son équipe (ROLES_EQUIPE : chef, secretaire…), vide = aucun
+    ajouter_colonne($pdo, 'eleves', 'role_equipe', "TEXT NOT NULL DEFAULT ''");
     // Fichiers fournis par l'enseignant pour un parcours (gabarits, consignes, modèles de départ)
     $pdo->exec("CREATE TABLE IF NOT EXISTS parcours_fournis (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -255,6 +255,18 @@ button[disabled] { opacity: .45; cursor: default; }
 .atelier .compte { font-size: .85rem; color: var(--doux); }
 .atelier .pied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; }
 .atelier .pied > button:last-child { margin-left: auto; }
+/* parcours en équipe : l'équipe de l'élève (coéquipiers, rôles) et le dossier de projet partagé */
+.equipe-bloc { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--code-fond); font-size: .88rem; display: flex; flex-direction: column; gap: 6px; }
+.equipe-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.equipe-role { padding: 1px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--bord); white-space: nowrap; }
+.equipe-membres { display: flex; flex-wrap: wrap; gap: 4px; }
+.equipe-membres span { padding: 1px 8px; border-radius: 999px; background: var(--surface); color: var(--doux); font-size: .8rem; white-space: nowrap; }
+.equipe-dossier summary { cursor: pointer; color: var(--doux); }
+.equipe-dossier ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.equipe-dossier li { display: flex; align-items: center; gap: 8px; }
+.equipe-dossier li .f-nom { font-family: ui-monospace, monospace; font-size: .82rem; overflow-wrap: anywhere; }
+.equipe-dossier li .f-qui { color: var(--doux); font-size: .78rem; flex: 1; }
+.colonne .equipe-dossier, .colonne .equipe-membres { display: none; }
 .atelier.bientot { opacity: .62; filter: grayscale(1); background: color-mix(in srgb, var(--bord) 18%, var(--surface)); }
 /* Mes ateliers : « Mon atelier en cours » en haut (un seul, en grand), puis quatre colonnes */
 .colonnes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; margin-top: 32px; }
@@ -820,9 +832,47 @@ details.fait .atelier { opacity: .85; }
           av.total ? el('div', { class: 'compte' }, `${av.faites}/${av.total} ${av.unite}${av.total > 1 ? 's faites' : ' faite'}`) : null)),
       a.description ? el('p', { class: 'desc' }, a.description) : null,
       a.total ? el('div', { class: 'barre-prog' }, el('i', { style: `width:${pct}%` })) : null,
+      blocEquipe(a),
       nv ? liste : null,
       el('div', { class: 'pied' }, nv ? voir : el('span'), bouton));
     return { statut, node };
+  }
+
+  /** « il y a 5 min », « il y a 2 j » */
+  function depuis(ts) {
+    const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+    return s < 60 ? 'à l’instant' : s < 3600 ? 'il y a ' + Math.floor(s / 60) + ' min' : s < 86400 ? 'il y a ' + Math.floor(s / 3600) + ' h' : 'il y a ' + Math.floor(s / 86400) + ' j';
+  }
+  /**
+   * Parcours en équipe : l'équipe de l'élève (nom, îlot, son rôle, ses coéquipiers par leur identifiant) et le dossier
+   * de projet partagé (qui a déposé quoi, téléchargement). null pour un parcours individuel.
+   */
+  function blocEquipe(a) {
+    const q = a.equipe;
+    if (!q) return null;
+    if (q.sans_equipe || !q.nom) {
+      return el('div', { class: 'equipe-bloc' }, el('div', { class: 'equipe-tete' }, el('span', { 'aria-hidden': 'true' }, '👥'),
+        'Parcours en équipe : ton professeur ne t’a pas encore mis dans une équipe. Tu travailles seul en attendant.'));
+    }
+    const tete = el('div', { class: 'equipe-tete' }, el('span', { 'aria-hidden': 'true' }, '👥'), el('strong', {}, q.nom),
+      q.role ? el('span', { class: 'equipe-role', title: 'Ton rôle : ' + q.role.texte }, q.role.icone + ' ' + q.role.nom) : null);
+    const membres = q.coequipiers.length ? el('div', { class: 'equipe-membres', 'aria-label': 'Tes coéquipiers' },
+      ...q.coequipiers.map((c) => el('span', { title: c.role ? c.role.nom + ' : ' + c.role.texte : '' }, (c.role ? c.role.icone + ' ' : '') + c.identifiant))) : null;
+    const fichiers = q.fichiers || [];
+    const dossier = el('details', { class: 'equipe-dossier' },
+      el('summary', {}, 'Dossier de l’équipe (' + fichiers.length + ' fichier' + (fichiers.length > 1 ? 's' : '') + ')'),
+      fichiers.length ? el('ul', {}, ...fichiers.map((f) => {
+        const b = el('button', { class: 'petit secondaire', title: 'Télécharger ' + f.nom }, '⬇');
+        b.onclick = async () => {
+          b.disabled = true;
+          try { Centrale.telecharger(await Centrale.projet.charger(f.nom, { parcours: a.parcours, format: 'blob' }), f.nom); }
+          catch (e) { alert(e.message); }
+          b.disabled = false;
+        };
+        return el('li', {}, el('span', { class: 'f-nom' }, f.nom),
+          el('span', { class: 'f-qui' }, (f.fourni ? 'donné par ton professeur' : (f.auteur ? 'par ' + f.auteur + ' · ' : '') + depuis(f.maj) + (f.version > 1 ? ' · version ' + f.version : ''))), b);
+      })) : el('p', { class: 'col-vide', style: 'margin:6px 0 0' }, 'Rien pour l’instant : les applications y déposent le travail de l’équipe.'));
+    return el('div', { class: 'equipe-bloc' }, tete, membres, dossier);
   }
 
   /** Nom affiché d'une application (icônes d'un parcours) : celui du portail, sinon un nom connu, sinon l'identifiant. */

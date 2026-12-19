@@ -12,7 +12,7 @@ declare(strict_types=1);
  */
 function dossiers_classe(array $parcours, int $classe_id): array
 {
-    $st = db()->prepare("SELECT id, etiquette, actif, equipe_id FROM eleves WHERE classe_id = ?
+    $st = db()->prepare("SELECT id, etiquette, actif, equipe_id, role_equipe FROM eleves WHERE classe_id = ?
         ORDER BY CASE WHEN etiquette GLOB '[0-9]*' THEN CAST(etiquette AS INTEGER) ELSE 9999 END, etiquette");
     $st->execute([$classe_id]);
     $eleves = $st->fetchAll();
@@ -22,8 +22,21 @@ function dossiers_classe(array $parcours, int $classe_id): array
     if ($parcours['mode'] === 'equipe') {
         foreach (equipes_de($classe_id) as $q) {
             $membres = array_values(array_filter($eleves, fn($e) => (int) $e['equipe_id'] === (int) $q['id']));
-            $lignes[] = ['cle' => 'q' . $q['id'], 'titre' => $q['nom'], 'membres' => $membres,
+            $lignes[] = ['cle' => 'q' . $q['id'], 'titre' => $q['nom'], 'membres' => $membres, 'ilot' => (string) $q['ilot'],
                          'proprio' => ['cle' => 'q' . $q['id'], 'membres' => array_map(fn($e) => (int) $e['id'], $membres)]];
+        }
+        // Anciennes équipes (refaites) qui ont du travail dans CE parcours : leur dossier reste consultable
+        $par_id = array_column($eleves, null, 'id');
+        $st = db()->prepare('SELECT q.* FROM equipes q WHERE q.classe_id = ? AND q.archivee > 0
+            AND (EXISTS (SELECT 1 FROM projet_fichiers f WHERE f.parcours_id = ? AND f.proprietaire = \'q\' || q.id)
+              OR EXISTS (SELECT 1 FROM parcours_validations v WHERE v.parcours_id = ? AND v.proprietaire = \'q\' || q.id))
+            ORDER BY q.archivee DESC');
+        $st->execute([$classe_id, (int) $parcours['id'], (int) $parcours['id']]);
+        foreach ($st->fetchAll() as $q) {
+            $ids = membres_equipe($q);
+            $membres = array_values(array_map(fn($i) => ['role_equipe' => ''] + $par_id[$i], array_filter($ids, fn($i) => isset($par_id[$i]))));
+            $lignes[] = ['cle' => 'q' . $q['id'], 'titre' => $q['nom'], 'membres' => $membres, 'ilot' => (string) $q['ilot'],
+                         'ancienne' => (int) $q['archivee'], 'proprio' => ['cle' => 'q' . $q['id'], 'membres' => $ids]];
         }
         foreach ($eleves as $e) {
             if ($e['equipe_id'] === null) {
@@ -40,7 +53,15 @@ function dossiers_classe(array $parcours, int $classe_id): array
     foreach ($lignes as &$l) {
         $l['etats'] = etapes_projet($parcours, $l['proprio'], $prog, $catalogue);
         $l['fichiers'] = fichiers_projet((int) $parcours['id'], $l['cle']);
-        $l['attentes'] = attentes_validation($parcours, $l['etats'], $l['fichiers'], $l['proprio']['membres']);
+        $l['attentes'] = empty($l['ancienne']) ? attentes_validation($parcours, $l['etats'], $l['fichiers'], $l['proprio']['membres']) : [];
+        // Part de chaque membre : fichiers dont il a déposé la dernière version, et son dernier dépôt
+        $l['depots'] = [];
+        foreach ($l['fichiers'] as $f) {
+            if ($f['auteur_id'] !== null) {
+                $a = (int) $f['auteur_id'];
+                $l['depots'][$a] = ['nb' => ($l['depots'][$a]['nb'] ?? 0) + 1, 'maj' => max((int) ($l['depots'][$a]['maj'] ?? 0), (int) $f['maj'])];
+            }
+        }
     }
     unset($l);
     return ['eleves' => $eleves, 'lignes' => $lignes];
@@ -100,6 +121,54 @@ function a_valider_parcours(array $parcours): array
     }
     usort($res, fn($a, $b) => [$a['depuis'] ?: PHP_INT_MAX, $a['classe']['nom']] <=> [$b['depuis'] ?: PHP_INT_MAX, $b['classe']['nom']]);
     return $res;
+}
+
+/**
+ * Recopie le dossier de projet d'une ancienne équipe (ou d'un élève) dans un autre dossier du même parcours : fichiers
+ * (copie sur le disque, l'auteur et l'étape d'origine gardés ; un fichier du même nom déjà là n'est pas écrasé) et
+ * étapes validées. L'ancien dossier reste tel quel.
+ */
+function action_projets(string $action): void
+{
+    if ($action !== 'dossier_copier') {
+        return;
+    }
+    $pdo = db();
+    $parcours = parcours_par_id((int) ($_POST['parcours_id'] ?? 0));
+    $de = (string) ($_POST['de'] ?? '');
+    $vers = (string) ($_POST['vers'] ?? '');
+    $classe_id = (int) ($_POST['classe_id'] ?? 0);
+    $retour = './?p=projets&parcours=' . (int) ($parcours['id'] ?? 0) . '&classe=' . $classe_id;
+    if (!$parcours || !preg_match('/^[eq]\d+$/', $de) || !preg_match('/^[eq]\d+$/', $vers) || $de === $vers) {
+        flash('Choisissez le dossier où recopier.', 'err');
+        rediriger($retour);
+    }
+    $pid = (int) $parcours['id'];
+    $deja = fichiers_projet($pid, $vers);
+    $copies = 0;
+    $ignores = [];
+    $ins = $pdo->prepare('INSERT INTO projet_fichiers (parcours_id, proprietaire, nom, chemin, taille, type, maj, version, auteur_id, etape)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)');
+    foreach (fichiers_projet($pid, $de) as $nom => $f) {
+        if (isset($deja[$nom])) {
+            $ignores[] = $nom;
+            continue;
+        }
+        $source = chemin_stockage($f['chemin']);
+        $tmp = tempnam(sys_get_temp_dir(), 'copie');
+        if (!is_file($source) || !copy($source, $tmp)) {
+            continue;
+        }
+        $ins->execute([$pid, $vers, $nom, ranger_fichier($tmp, 'projets/' . $pid, false), (int) $f['taille'], $f['type'], time(),
+                       $f['auteur_id'], $f['etape']]);
+        $copies++;
+    }
+    $pdo->prepare('INSERT OR IGNORE INTO parcours_validations (parcours_id, proprietaire, ordre, valide_le)
+                   SELECT parcours_id, ?, ordre, valide_le FROM parcours_validations WHERE parcours_id = ? AND proprietaire = ?')
+        ->execute([$vers, $pid, $de]);
+    flash($copies . ' fichier' . ($copies > 1 ? 's recopiés' : ' recopié') . ' (et les étapes validées).'
+        . ($ignores ? ' Déjà présents, non écrasés : ' . implode(', ', $ignores) . '.' : ''));
+    rediriger($retour . '#' . $vers);
 }
 
 /** « il y a 12 min », « il y a 3 h », « il y a 2 j » */
@@ -168,6 +237,14 @@ function page_projets(): void
         }
         $classe = classe_par_id($classe_id);
         $lignes = dossiers_classe($parcours, $classe_id)['lignes'];   // une ligne par élève, ou par équipe (+ élèves sans équipe)
+        // Dossiers actuels (où recopier le dossier d'une ancienne équipe) : équipes, ou élèves sans équipe
+        $actuels = [];
+        foreach ($lignes as $l) {
+            if (empty($l['ancienne'])) {
+                $actuels[$l['cle']] = $l['titre'] !== '' && $l['titre'] !== 'Sans équipe' ? $l['titre']
+                    : 'Élève ' . implode(', ', array_column($l['membres'], 'etiquette'));
+            }
+        }
         ?>
         <?php if ($parcours['mode'] === 'equipe' && !equipes_de($classe_id)): ?>
             <p class="alerte-bloc">Cette classe n'a pas encore d'équipes : chaque élève travaille seul en attendant.
@@ -187,11 +264,19 @@ function page_projets(): void
                 <?php foreach ($lignes as $l):
                     $etats = $l['etats'];
                     $fichiers = $l['fichiers']; ?>
-                    <tr id="<?= h($l['cle']) ?>">
+                    <?php if (!empty($l['ancienne']) && empty($titre_anciennes)): $titre_anciennes = true; ?>
+                        <tr class="separateur-anciennes"><th colspan="<?= count($parcours['etapes']) + 2 ?>">Anciennes équipes
+                            <span class="discret">— refaites depuis ; leur dossier est gardé tel quel (fichiers, étapes validées)</span></th></tr>
+                    <?php endif; ?>
+                    <tr id="<?= h($l['cle']) ?>" class="<?= empty($l['ancienne']) ? '' : 'ancienne' ?>">
                         <td class="dossier">
-                            <?php if ($l['titre'] !== ''): ?><strong><?= h($l['titre']) ?></strong><br><?php endif; ?>
-                            <?php foreach ($l['membres'] as $m): ?>
-                                <span class="membre"><span class="numero"><?= h($m['etiquette']) ?></span> <?= nom_eleve($classe['nom'], $m['etiquette']) ?></span>
+                            <?php if ($l['titre'] !== ''): ?><strong><?= h($l['titre']) ?></strong><?php
+                                if (!empty($l['ancienne'])): ?> <span class="discret">(jusqu’au <?= h(date('d/m', (int) $l['ancienne'])) ?>)</span><?php endif;
+                                if (($l['ilot'] ?? '') !== ''): ?> <span class="discret"><?= h($l['ilot']) ?></span><?php endif; ?><br><?php endif; ?>
+                            <?php foreach ($l['membres'] as $m): $dep = $l['depots'][(int) $m['id']] ?? null; ?>
+                                <span class="membre"><span class="numero"><?= h($m['etiquette']) ?></span> <?= nom_eleve($classe['nom'], $m['etiquette']) ?><?php
+                                    if (isset(ROLES_EQUIPE[$m['role_equipe'] ?? ''])): ?> <span title="<?= h(role_equipe_texte($m['role_equipe'], false)) ?>"><?= ROLES_EQUIPE[$m['role_equipe']][1] ?></span><?php endif;
+                                    if ($parcours['mode'] === 'equipe' && count($l['membres']) > 1): ?> <small class="discret" title="Fichiers du dossier dont il a déposé la dernière version<?= $dep ? ' (dernier dépôt ' . h(depuis_texte($dep['maj'])) . ')' : '' ?>">· <?= $dep ? $dep['nb'] . ' dépôt' . ($dep['nb'] > 1 ? 's' : '') : 'aucun dépôt' ?></small><?php endif; ?></span>
                             <?php endforeach; ?>
                             <?php if (!$l['membres']): ?><span class="discret">aucun membre</span><?php endif; ?>
                         </td>
@@ -199,7 +284,7 @@ function page_projets(): void
                             <td class="etape-projet st-<?= h($e['statut']) ?><?= $e['ouverte'] ? '' : ' verrouillee' ?><?= isset($l['attentes'][$i]) ? ($l['attentes'][$i]['valider'] ? ' a-valider' : ' a-noter') : '' ?>">
                                 <span class="statut"><?= ['a_faire' => $e['ouverte'] ? 'À faire' : '🔒', 'commence' => 'En cours', 'termine' => '✓ Terminé'][$e['statut']] ?></span>
                                 <?php if ($e['texte'] !== ''): ?><small><?= h($e['texte']) ?></small><?php endif; ?>
-                                <?php if ($parcours['deblocage'] === 'validation' && $i < count($etats) - 1 && $e['ouverte']): ?>
+                                <?php if ($parcours['deblocage'] === 'validation' && $i < count($etats) - 1 && $e['ouverte'] && empty($l['ancienne'])): ?>
                                     <?= bouton('valider_etape', $e['validee'] ? '✓ Validée' : 'Valider',
                                         ['parcours_id' => $parcours['id'], 'proprietaire' => $l['cle'], 'ordre' => $i, 'classe_id' => $classe_id]
                                         + ($e['validee'] ? ['annuler' => 1] : []),
@@ -212,6 +297,17 @@ function page_projets(): void
                                 <a href="./?p=projet_fichier&id=<?= (int) $f['id'] ?>" title="Version <?= (int) $f['version'] ?> · <?= h(date('d/m H:i', (int) $f['maj'])) ?>"><?= h($f['nom']) ?></a>
                             <?php endforeach; ?>
                             <?php if (!$fichiers): ?><span class="discret">—</span><?php endif; ?>
+                            <?php if (!empty($l['ancienne']) && $actuels): ?>
+                                <form method="post" class="copier-dossier">
+                                    <?= csrf() ?>
+                                    <input type="hidden" name="action" value="dossier_copier">
+                                    <input type="hidden" name="parcours_id" value="<?= (int) $parcours['id'] ?>">
+                                    <input type="hidden" name="classe_id" value="<?= $classe_id ?>">
+                                    <input type="hidden" name="de" value="<?= h($l['cle']) ?>">
+                                    <select name="vers" aria-label="Recopier ce dossier dans"><?= options_html($actuels, '', 'Recopier dans…') ?></select>
+                                    <button class="petit secondaire" title="Recopie les fichiers et les étapes validées dans le dossier choisi ; celui-ci est gardé">Recopier</button>
+                                </form>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

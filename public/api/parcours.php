@@ -3,11 +3,12 @@
  * GET /api/parcours.php (en-tête X-Jeton)
  * Parcours de la classe de l'élève, avec son avancement à chaque étape.
  *
- * → { ok, parcours: [ { id, nom, description, mode, deblocage, equipe, coequipiers, sans_equipe, fichiers, taux, etapes: [
+ * → { ok, parcours: [ { id, nom, description, mode, deblocage, equipe, coequipiers, sans_equipe, role, fichiers, taux, etapes: [
  *        { ordre, titre, app, activite, url, consigne, entrees, sorties, deposees,
  *          statut: a_faire|commence|termine, taux, texte, ouverte, ouvre_le, fermee } ] } ] }
  * Une étape dont l'atelier est hors de ses périodes de disponibilité reste fermée (ouverte = false) tant que l'élève
  * ne l'a pas commencée : ouvre_le (AAAA-MM-JJ) si une période doit venir, fermee = true si toutes sont passées.
+ * role : rôle de l'élève dans son équipe (identifiant de ROLES_EQUIPE : chef, secretaire, materiel, porte_parole, temps) ou null.
  */
 declare(strict_types=1);
 
@@ -65,6 +66,7 @@ foreach (parcours_pour_classe($eleve['classe']) as $p) {
         'equipe'      => $proprio['equipe']['nom'] ?? null,
         'coequipiers' => array_values($membres),
         'sans_equipe' => !empty($proprio['sans_equipe']),
+        'role'        => ($r = (string) ($proprio['roles'][(int) $eleve['id']] ?? '')) !== '' && isset(ROLES_EQUIPE[$r]) ? $r : null,
         'fichiers'    => count(fichiers_projet((int) $p['id'], $proprio['cle'])),
         'taux'        => $etapes ? round($somme / count($etapes), 3) : 0,
         'etapes'      => $etapes,

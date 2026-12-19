@@ -498,7 +498,11 @@ Un parcours peut enchaîner plusieurs applications : NetSim → Établi 3D → T
 
 **Côté enseignant** (onglet Parcours) :
 
-- **Travail** : individuel ou en équipe. Les équipes se forment sur la page de chaque classe, section « Équipes » : au hasard, par 2 à 5, dans chaque groupe si la classe en a, puis à ajuster.
+- **Travail** : individuel ou en équipe. Les équipes se forment sur la page de chaque classe, section « Équipes » :
+  - **une équipe par îlot** du plan de classe (travail en îlot) : les tables qui se touchent forment un îlot, chaque place va à la table la plus proche ; plans par groupe s'il y en a (« GR1 · Îlot 2 »), sinon celui de la classe entière, dans la salle où il y a le plus d'élèves placés ; les élèves non placés sont à mettre à la main ;
+  - ou **au hasard**, par 2 à 5, dans chaque groupe si la classe en a ; puis à ajuster.
+  - **Rôles** dans l'équipe : 🧭 chef de projet, 📝 secrétaire, 🧰 responsable matériel, 📣 porte-parole, ⏱ maître du temps (`ROLES_EQUIPE`). « Distribuer les rôles » en donne un à chaque élève qui n'en a pas, « Faire tourner les rôles ↻ » passe à chacun le rôle de son voisin (à chaque séance par exemple) ; ou à la main dans « Composition des équipes ».
+  - **Rien n'est perdu** quand on refait ou supprime des équipes : une équipe dont le dossier a des fichiers ou des étapes validées devient une **ancienne équipe** (gardée avec ses membres d'alors) ; les autres sont effacées. L'enseignant est prévenu avant.
 - **Ouverture des étapes** :
   - libre ;
   - dans l'ordre : une étape s'ouvre quand la précédente est terminée ;
@@ -512,14 +516,14 @@ Un parcours peut enchaîner plusieurs applications : NetSim → Établi 3D → T
   Avec Établi 3D, les noms sont libres pourvu que l'extension soit la bonne : `.json` (projet), `resume.json`, `.stl`, `.png`. Le fichier reçu (ici le gabarit fourni) s'ouvre à l'arrivée dans l'étape ; les fichiers produits sont déposés tout seuls quand l'élève clique « Étape suivante » ou « ← Mes ateliers ».
   Une étape est terminée quand tous les fichiers de sa ligne « produit » sont déposés, ou quand l'application déclare l'activité terminée.
 - **Fichiers fournis** : vos gabarits et fichiers de départ, visibles dans tous les dossiers. Si l'élève dépose un fichier du même nom, c'est le sien qui est lu.
-- **Dossiers de projet** : l'avancement de chaque élève ou équipe étape par étape, la validation des étapes, et le téléchargement de leurs fichiers.
+- **Dossiers de projet** : l'avancement de chaque élève ou équipe étape par étape, la validation des étapes, et le téléchargement de leurs fichiers. En équipe : l'îlot, le rôle de chaque membre et sa part (« 2 dépôts » : fichiers dont il a déposé la dernière version). En bas, les **anciennes équipes** qui ont du travail dans ce parcours, avec « Recopier dans… » : fichiers (sans écraser ceux du même nom) et étapes validées recopiés dans le dossier d'une équipe actuelle, l'ancien restant tel quel.
 - **À valider** (parcours « après validation ») : onglet de la page Dossiers de projet, et pastille « N à valider » sur la ligne du parcours. Toutes les classes du parcours réunies, l'élève ou l'équipe qui attend depuis le plus longtemps en premier, avec les fichiers de l'étape et le bouton Valider. Dans le tableau complet, les cases en attente sont encadrées en orange.
 
 **Côté élève** (portail) :
 
 - les étapes s'affichent avec leur consigne, les fichiers reçus et produits, et un cadenas tant qu'elles ne sont pas ouvertes ;
-- en équipe, l'élève voit ses coéquipiers par leur **identifiant** (jamais leur nom) ;
-- « Mon dossier de projet » permet de télécharger ses fichiers.
+- en équipe, la carte du parcours montre **son équipe** (nom, son rôle), ses coéquipiers par leur **identifiant** (jamais leur nom) avec leur rôle, et le **dossier de l'équipe** : chaque fichier, qui l'a déposé, quand, sa version, et un bouton pour le télécharger (`equipe_pour_eleve`, champ `equipe` de la carte dans `api/ateliers.php`) ;
+- un élève sans équipe dans un parcours en équipe est prévenu qu'il travaille seul en attendant.
 
 **Côté application** (quelques lignes, l'application marche aussi hors atelier) :
 

@@ -10,6 +10,24 @@
 declare(strict_types=1);
 
 const MODES_PARCOURS = ['individuel' => 'Individuel', 'equipe' => 'En équipe'];
+/**
+ * Rôles dans une équipe (travail en îlot) : posés par l'enseignant sur la page de la classe, montrés à l'élève sur la carte
+ * du parcours. L'ordre est celui de la distribution (« Distribuer / faire tourner les rôles »). Identifiants stables.
+ */
+const ROLES_EQUIPE = [
+    'chef'         => ['Chef de projet', '🧭', 'organise le travail et vérifie que chacun avance'],
+    'secretaire'   => ['Secrétaire', '📝', 'note les décisions et dépose les fichiers de l’équipe'],
+    'materiel'     => ['Responsable matériel', '🧰', 'prend, vérifie et range le matériel'],
+    'porte_parole' => ['Porte-parole', '📣', 'présente le travail de l’équipe à la classe'],
+    'temps'        => ['Maître du temps', '⏱', 'surveille l’heure et les étapes à finir'],
+];
+
+/** « 🧭 Chef de projet » (vide si le rôle est inconnu). */
+function role_equipe_texte(string $role, bool $icone = true): string
+{
+    $r = ROLES_EQUIPE[$role] ?? null;
+    return $r ? ($icone ? $r[1] . ' ' : '') . $r[0] : '';
+}
 /** Où mènent les boutons des applications dans un parcours : « ← » en haut (avant) et le bouton du bas (après). */
 const NAVIGATION_AVANT = [
     'etape'   => '« ← Étape précédente » : revient à l’étape d’avant',
@@ -71,13 +89,14 @@ function parcours_par_id(int $id): ?array
 function proprietaire_projet(array $eleve, array $parcours): array
 {
     if ($parcours['mode'] === 'equipe') {
-        $st = db()->prepare('SELECT q.* FROM equipes q JOIN eleves e ON e.equipe_id = q.id WHERE e.id = ?');
+        $st = db()->prepare('SELECT q.* FROM equipes q JOIN eleves e ON e.equipe_id = q.id WHERE e.id = ? AND q.archivee = 0');
         $st->execute([(int) $eleve['id']]);
         if ($q = $st->fetch()) {
-            $st = db()->prepare('SELECT id FROM eleves WHERE equipe_id = ? AND actif = 1 ORDER BY etiquette');
+            $st = db()->prepare('SELECT id, role_equipe FROM eleves WHERE equipe_id = ? AND actif = 1 ORDER BY etiquette');
             $st->execute([$q['id']]);
+            $roles = array_map('strval', array_column($st->fetchAll(), 'role_equipe', 'id'));
             return ['cle' => 'q' . $q['id'], 'type' => 'equipe', 'equipe' => $q,
-                    'membres' => array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))];
+                    'membres' => array_map('intval', array_keys($roles)), 'roles' => $roles];
         }
     }
     return ['cle' => 'e' . (int) $eleve['id'], 'type' => 'eleve', 'equipe' => null, 'membres' => [(int) $eleve['id']],
@@ -201,4 +220,119 @@ function supprimer_fichiers_projet(string $where, array $params): void
         effacer_fichier_stocke($c);
     }
     db()->prepare("DELETE FROM projet_fichiers WHERE $where")->execute($params);
+}
+
+
+/* ======================================================================
+   Équipes : retrait sans perte de données, rôles
+   ====================================================================== */
+
+/** Le dossier « q<id> » a-t-il du travail (fichiers déposés ou étapes validées) dans au moins un parcours ? */
+function equipe_a_du_travail(int $equipe_id): bool
+{
+    $cle = 'q' . $equipe_id;
+    $st = db()->prepare('SELECT EXISTS (SELECT 1 FROM projet_fichiers WHERE proprietaire = ?)
+                              OR EXISTS (SELECT 1 FROM parcours_validations WHERE proprietaire = ?)');
+    $st->execute([$cle, $cle]);
+    return (bool) $st->fetchColumn();
+}
+
+/**
+ * Retire des équipes (refaites, supprimées) sans perdre de travail : une équipe dont le dossier de projet a des fichiers
+ * ou des étapes validées devient « ancienne » (archivee = date, membres d'alors gardés), les autres sont effacées.
+ * Les élèves quittent l'équipe (et leur rôle). Renvoie le nombre d'équipes gardées comme anciennes.
+ */
+function retirer_equipes(array $ids): int
+{
+    $pdo = db();
+    $gardees = 0;
+    $membres = $pdo->prepare('SELECT id FROM eleves WHERE equipe_id = ? ORDER BY id');
+    foreach (array_unique(array_map('intval', $ids)) as $id) {
+        $membres->execute([$id]);
+        $liste = array_map('intval', $membres->fetchAll(PDO::FETCH_COLUMN));
+        $pdo->prepare("UPDATE eleves SET equipe_id = NULL, role_equipe = '' WHERE equipe_id = ?")->execute([$id]);
+        if (equipe_a_du_travail($id)) {
+            $pdo->prepare('UPDATE equipes SET archivee = ?, membres = ? WHERE id = ? AND archivee = 0')
+                ->execute([time(), json_encode($liste), $id]);
+            $gardees++;
+        } else {
+            $pdo->prepare('DELETE FROM equipes WHERE id = ?')->execute([$id]);
+        }
+    }
+    return $gardees;
+}
+
+/** Membres d'une équipe : les élèves actuels, ou ceux d'alors pour une ancienne équipe. */
+function membres_equipe(array $equipe): array
+{
+    if ((int) ($equipe['archivee'] ?? 0)) {
+        $ids = json_decode((string) $equipe['membres'], true);
+        return is_array($ids) ? array_map('intval', $ids) : [];
+    }
+    $st = db()->prepare('SELECT id FROM eleves WHERE equipe_id = ? AND actif = 1 ORDER BY id');
+    $st->execute([(int) $equipe['id']]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/**
+ * Distribue les rôles dans une équipe, ou les fait tourner : chaque membre prend le rôle du précédent (ordre des numéros),
+ * les membres sans rôle reçoivent les rôles libres, dans l'ordre de ROLES_EQUIPE. $membres = [[id, etiquette, role_equipe]].
+ * Renvoie [eleve_id => role].
+ */
+function roles_tournes(array $membres, bool $tourner): array
+{
+    usort($membres, fn($a, $b) => strnatcmp((string) $a['etiquette'], (string) $b['etiquette']));
+    $n = count($membres);
+    $roles = array_map(fn($m) => isset(ROLES_EQUIPE[$m['role_equipe']]) ? $m['role_equipe'] : '', $membres);
+    if ($tourner && $n > 1) {
+        array_unshift($roles, array_pop($roles));   // le rôle du dernier passe au premier, etc.
+    }
+    $libres = array_values(array_diff(array_keys(ROLES_EQUIPE), $roles));
+    foreach ($roles as $i => $r) {
+        if ($r === '' && $libres) {
+            $roles[$i] = array_shift($libres);
+        }
+    }
+    $res = [];
+    foreach ($membres as $i => $m) {
+        $res[(int) $m['id']] = $roles[$i];
+    }
+    return $res;
+}
+
+/**
+ * Ce que l'élève voit de son équipe et du dossier de projet sur la carte du parcours (portail) :
+ * { nom, ilot, role: {id, nom, icone, texte} | null, coequipiers: [{identifiant, role, icone}], sans_equipe,
+ *   fichiers: [{nom, auteur, maj, version, fourni}] }. Jamais de nom d'élève : les identifiants (4C-LHA-surnom).
+ */
+function equipe_pour_eleve(array $eleve, array $parcours, array $proprio): array
+{
+    $moi = (int) $eleve['id'];
+    $fichiers = fichiers_projet((int) $parcours['id'], $proprio['cle']);
+    $ids = array_unique(array_merge($proprio['membres'], array_filter(array_map(fn($f) => (int) $f['auteur_id'], $fichiers))));
+    $noms = identifiants_eleves($ids);
+    $role = function (string $r): ?array {
+        $d = ROLES_EQUIPE[$r] ?? null;
+        return $d ? ['id' => $r, 'nom' => $d[0], 'icone' => $d[1], 'texte' => $d[2]] : null;
+    };
+    $liste = [];
+    foreach ($fichiers as $f) {
+        $liste[] = ['nom' => $f['nom'], 'maj' => (int) $f['maj'], 'version' => (int) $f['version'], 'fourni' => false,
+                    'auteur' => $f['auteur_id'] ? ((int) $f['auteur_id'] === $moi ? 'toi' : ($noms[(int) $f['auteur_id']] ?? null)) : null];
+    }
+    foreach (fichiers_fournis((int) $parcours['id']) as $n => $f) {
+        if (!isset($fichiers[$n])) {
+            $liste[] = ['nom' => $n, 'maj' => (int) $f['maj'], 'version' => 0, 'fourni' => true, 'auteur' => 'ton professeur'];
+        }
+    }
+    $roles = $proprio['roles'] ?? [];
+    return [
+        'nom' => $proprio['equipe']['nom'] ?? null,
+        'ilot' => (string) ($proprio['equipe']['ilot'] ?? ''),
+        'role' => $role((string) ($roles[$moi] ?? '')),
+        'coequipiers' => array_values(array_map(fn($i) => ['identifiant' => $noms[$i] ?? '', 'role' => $role((string) ($roles[$i] ?? ''))],
+            array_values(array_diff($proprio['membres'], [$moi])))),
+        'sans_equipe' => !empty($proprio['sans_equipe']),
+        'fichiers' => $liste,
+    ];
 }
