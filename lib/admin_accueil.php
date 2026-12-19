@@ -553,7 +553,23 @@ function page_tableau_de_bord(): void
     }
 
     entete('Accueil');
-    barre('accueil');
+    // Thème de l'accueil : une icône dans la barre du haut (le menu se déplie dessous)
+    ob_start(); ?>
+    <div class="theme-menu" id="theme-menu">
+        <button type="button" class="barre-icone" id="theme-apercu" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-liste" title="Thème de l’accueil (ambiance du plan)"><?= dash_icone('theme') ?><span class="visuellement-cache">Thème : <span id="theme-apercu-nom">Automatique</span></span></button>
+        <ul class="theme-liste" id="theme-liste" role="menu" hidden>
+            <?php $groupe_precedent = null; ?>
+            <?php foreach (themes_apercu() as $cle => $theme): ?>
+                <?php if ($theme['groupe'] !== $groupe_precedent): ?>
+                    <li role="presentation" class="theme-groupe"><?= h($theme['groupe']) ?></li>
+                    <?php $groupe_precedent = $theme['groupe']; ?>
+                <?php endif; ?>
+                <li role="none"><button type="button" role="menuitemradio" aria-checked="<?= $cle === 'auto' ? 'true' : 'false' ?>" class="theme-option" data-theme="<?= h($cle) ?>"><?= h($theme['nom']) ?></button></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+    <?php
+    barre('accueil', ob_get_clean());
     ?>
     <main class="large accueil-dash">
         <?php messages(); ?>
@@ -724,52 +740,49 @@ function page_tableau_de_bord(): void
                     </div>
                 </div>
                 <nav class="dash-widgets" aria-label="Accès rapide">
-                    <?php /* Deux colonnes de même largeur, qui défilent : à gauche les classes et le suivi, à droite l'heure,
-                             le prochain cours et les outils. Les anciennes zones (dz-…) y sont rangées telles quelles (display: contents). */ ?>
+                    <?php /* Deux colonnes de même largeur, qui défilent : à gauche les cours et le suivi, à droite l'heure, le
+                             prochain cours, à valider, la correction puis les outils. Les anciennes zones (dz-…) y sont rangées telles quelles (display: contents). */ ?>
+                    <?php /* En haut au centre : quelles classes (vraies / simulées), quelle classe et quelle version de son plan */ ?>
+                    <div class="dz dz-haut-milieu">
+                        <?php /* Gros interrupteur : l'accueil montre soit les vraies classes, soit les classes simulées (jamais les deux) */ ?>
+                        <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
+                            <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
+                               title="Vos classes : cours, plans, élèves à valider">
+                                <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
+                            <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
+                               title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
+                                <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
+                        </div>
+                        <?php if ($plans_classes): ?>
+                            <div class="dash-choix-classe" id="choix-classe">
+                                <button type="button" class="dash-widget choix-bouton" id="choix-bouton" aria-haspopup="listbox" aria-expanded="false">
+                                    <?= dash_icone('cours') ?><span class="choix-courant" id="choix-courant">Voir une classe…</span>
+                                </button>
+                                <ul class="choix-liste" id="choix-liste" role="listbox" hidden>
+                                    <li role="option" data-valeur="">Voir une classe…</li>
+                                    <?php $etablissement_precedent = null; ?>
+                                    <?php foreach ($plans_classes as $i => $p): ?>
+                                        <?php $etablissement = $p['college'] !== '' ? $p['college'] : 'Sans établissement'; ?>
+                                        <?php if ($etablissement !== $etablissement_precedent): ?>
+                                            <li role="presentation" class="choix-etablissement"><?= h($etablissement) ?></li>
+                                            <?php $etablissement_precedent = $etablissement; ?>
+                                        <?php endif; ?>
+                                        <li role="option" data-valeur="<?= $i ?>"><?= $p['pastille'] ?> <span><?= h($p['libelle']) ?></span></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <div class="choix-versions" id="choix-versions" hidden>
+                                    <p class="choix-versions-titre">Versions</p>
+                                    <ul class="choix-versions-liste" id="choix-versions-liste" role="listbox"></ul>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                     <div class="dz-colonne dz-colonne-gauche">
                         <div class="dz dz-haut-centre">
-                            <?php /* Gros interrupteur : l'accueil montre soit les vraies classes, soit les classes simulées (jamais les deux) */ ?>
-                            <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
-                                <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
-                                   title="Vos classes : cours, plans, élèves à valider">
-                                    <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
-                                <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
-                                   title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
-                                    <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
-                            </div>
                             <button type="button" class="dash-widget dash-alerte" id="dash-alerte" data-panneau="alerte-detail" data-titre="Session non désanonymisée" hidden>
                                 <?= dash_icone('alerte') ?>
                                 <span><strong>Session non désanonymisée</strong><small>Charger les noms des classes</small></span>
                             </button>
-                            <?php if ($a_valider): ?>
-                                <button type="button" class="dash-widget dash-valider" data-panneau="a-valider" data-titre="À valider sur la plateforme">
-                                    <?= dash_icone('valider') ?>
-                                    <span>À valider sur la plateforme</span><b class="compte-pastille"><?= (int) $total_av ?></b>
-                                </button>
-                            <?php endif; ?>
-                            <?php if ($plans_classes): ?>
-                                <div class="dash-choix-classe" id="choix-classe">
-                                    <button type="button" class="dash-widget choix-bouton" id="choix-bouton" aria-haspopup="listbox" aria-expanded="false">
-                                        <?= dash_icone('cours') ?><span class="choix-courant" id="choix-courant">Voir une classe…</span>
-                                    </button>
-                                    <ul class="choix-liste" id="choix-liste" role="listbox" hidden>
-                                        <li role="option" data-valeur="">Voir une classe…</li>
-                                        <?php $etablissement_precedent = null; ?>
-                                        <?php foreach ($plans_classes as $i => $p): ?>
-                                            <?php $etablissement = $p['college'] !== '' ? $p['college'] : 'Sans établissement'; ?>
-                                            <?php if ($etablissement !== $etablissement_precedent): ?>
-                                                <li role="presentation" class="choix-etablissement"><?= h($etablissement) ?></li>
-                                                <?php $etablissement_precedent = $etablissement; ?>
-                                            <?php endif; ?>
-                                            <li role="option" data-valeur="<?= $i ?>"><?= $p['pastille'] ?> <span><?= h($p['libelle']) ?></span></li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                    <div class="choix-versions" id="choix-versions" hidden>
-                                        <p class="choix-versions-titre">Versions</p>
-                                        <ul class="choix-versions-liste" id="choix-versions-liste" role="listbox"></ul>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
                             <?php if ($etabs): ?>
                                 <div class="cours-jour" id="cours-jour">
                                     <?php $cj_auj = $jours_cj[$aujourdhui]; ?>
@@ -953,27 +966,12 @@ function page_tableau_de_bord(): void
                         </div>
                         </div>
                         <div class="dz dz-bas-droite">
-                            <div class="theme-menu" id="theme-menu">
-                                <button type="button" class="dash-widget" id="theme-apercu" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-liste" title="Changer l’ambiance de l’accueil (aperçu)"><?= dash_icone('theme') ?><span>Thème : <span id="theme-apercu-nom">Automatique</span></span></button>
-                                <ul class="theme-liste" id="theme-liste" role="menu" hidden>
-                                    <?php $groupe_precedent = null; ?>
-                                    <?php foreach (themes_apercu() as $cle => $theme): ?>
-                                        <?php if ($theme['groupe'] !== $groupe_precedent): ?>
-                                            <li role="presentation" class="theme-groupe"><?= h($theme['groupe']) ?></li>
-                                            <?php $groupe_precedent = $theme['groupe']; ?>
-                                        <?php endif; ?>
-                                        <li role="none"><button type="button" role="menuitemradio" aria-checked="<?= $cle === 'auto' ? 'true' : 'false' ?>" class="theme-option" data-theme="<?= h($cle) ?>"><?= h($theme['nom']) ?></button></li>
-                                    <?php endforeach; ?>
-                                </ul>
-                            </div>
-                            <form method="post" target="_blank" id="form-apercu" class="dash-forme">
-                                <?= csrf() ?>
-                                <input type="hidden" name="action" value="apercu_eleve">
-                                <button class="dash-widget" title="Ouvre le portail élève avec le compte test de la classe TEST, sans taper de code"><?= dash_icone('oeil') ?><span>Démo élève</span></button>
-                            </form>
-                            <?php /* TechnoStudio copié sur ce serveur : il voit la session enseignant (même site) */ ?>
-                            <a class="dash-widget" href="../miroir/technostudio/?mode=enseignant" target="_blank" rel="noopener" title="Ouvre TechnoStudio en mode enseignant : toute l’interface, sans verrou (vous êtes connecté ici)"><?= dash_icone('ts_prof') ?><span>TechnoStudio · enseignant</span></a>
-                            <a class="dash-widget" href="../miroir/technostudio/?mode=eleve" target="_blank" rel="noopener" title="Ouvre TechnoStudio comme le voient les élèves : parcours guidé, questions débloquées une à une"><?= dash_icone('ts_eleve') ?><span>TechnoStudio · élève</span></a>
+                            <?php if ($a_valider): ?>
+                                <button type="button" class="dash-widget dash-valider" data-panneau="a-valider" data-titre="À valider sur la plateforme">
+                                    <?= dash_icone('valider') ?>
+                                    <span>À valider sur la plateforme</span><b class="compte-pastille"><?= (int) $total_av ?></b>
+                                </button>
+                            <?php endif; ?>
                             <?php
                             // Présentation de l'atelier courant de la classe, version papier (FicheStudio), pour la correction : le cours en cours,
                             // sinon le prochain. Même lien que « Correction en cours → » de la feuille de séance (plan.js) ; même onglet :
@@ -1074,8 +1072,16 @@ function page_tableau_de_bord(): void
                                         </details>
                                 </div>
                             <?php endif; ?>
+                            <?php /* TechnoStudio copié sur ce serveur : il voit la session enseignant (même site) */ ?>
+                            <a class="dash-widget" href="../miroir/technostudio/?mode=enseignant" target="_blank" rel="noopener" title="Ouvre TechnoStudio en mode enseignant : toute l’interface, sans verrou (vous êtes connecté ici)"><?= dash_icone('ts_prof') ?><span>TechnoStudio · enseignant</span></a>
+                            <a class="dash-widget" href="../miroir/technostudio/?mode=eleve" target="_blank" rel="noopener" title="Ouvre TechnoStudio comme le voient les élèves : parcours guidé, questions débloquées une à une"><?= dash_icone('ts_eleve') ?><span>TechnoStudio · élève</span></a>
                             <?php /* Outil réservé à l'enseignant : copie hors racine web, servie par admin/appli.php à la session enseignant */ ?>
                             <a class="dash-widget" href="appli.php/fichestudio/" target="_blank" rel="noopener" title="Ouvre FicheStudio : mise en page des fiches d’atelier, compatible Affinity (réservé à l’enseignant connecté)"><?= dash_icone('fiche') ?><span>FicheStudio</span></a>
+                            <form method="post" target="_blank" id="form-apercu" class="dash-forme">
+                                <?= csrf() ?>
+                                <input type="hidden" name="action" value="apercu_eleve">
+                                <button class="dash-widget" title="Ouvre le portail élève avec le compte test de la classe TEST, sans taper de code"><?= dash_icone('oeil') ?><span>Démo élève</span></button>
+                            </form>
                         </div>
                         <div class="dz dz-centre-bas">
                         </div>
@@ -1457,6 +1463,7 @@ function page_tableau_de_bord(): void
                 themeCle = cle;
                 if (window.PlanSalle3D) PlanSalle3D.ambiance(cle);
                 document.getElementById('theme-apercu-nom').textContent = THEMES_APERCU[cle].nom;
+                boutonTheme.title = 'Thème de l’accueil : ' + THEMES_APERCU[cle].nom;
                 listeTheme.querySelectorAll('[data-theme]').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.theme === cle ? 'true' : 'false'); });
                 meteoLigne(THEMES_APERCU[cle].meteo);
                 ambiance();

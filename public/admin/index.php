@@ -1642,7 +1642,8 @@ function messages(): void
     unset($_SESSION['flash']);
 }
 
-function barre(string $actif = 'classes'): void
+/** $outils : petits boutons propres à la page (accueil : le thème), posés à droite avant « Se déconnecter ». */
+function barre(string $actif = 'classes', string $outils = ''): void
 {
     $liens = ['accueil' => ['./', 'Accueil'], 'classes' => ['./?p=classes', 'Classes'], 'edt' => ['./?p=edt', 'Emploi du temps'], 'etablissements' => ['./?p=etablissements', 'Établissements'],
               'applications' => ['./?p=applications', 'Applications'], 'ateliers' => ['./?p=ateliers', 'Ateliers'], 'calendrier' => ['./?p=calendrier', 'Calendrier'], 'parcours' => ['./?p=parcours', 'Parcours'], 'competences' => ['./?p=competences', 'Compétences'], 'suivi' => ['./?p=suivi', 'Suivi'], 'minuteur' => ['./?p=minuteur', 'Minuteur'],
@@ -1655,6 +1656,7 @@ function barre(string $actif = 'classes'): void
                 <a href="<?= $url ?>" class="onglet<?= $cle === $actif ? ' actif' : '' ?>"><?= $libelle ?></a>
             <?php endforeach; ?>
         </nav>
+        <?php if ($outils !== ''): ?><div class="barre-outils"><?= $outils ?></div><?php endif; ?>
         <form method="post">
             <?= csrf() ?>
             <input type="hidden" name="action" value="deconnexion">

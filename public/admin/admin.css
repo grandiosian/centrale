@@ -2950,6 +2950,7 @@ main.secours { max-width: 820px; }
   .dash-widgets .dz-colonne .dash-horloge { position: relative; top: auto; right: auto; width: 100%; }
   .dash-widgets .dz-colonne .compte-carte { width: 100%; }
   .dash-widgets .dz-colonne .dash-presentation-groupe { display: flex; }
+  .dash-widgets .dz-colonne .dash-presentation-groupe[hidden], .dash-widgets .dz-colonne [hidden] { display: none; }
   .dash-widgets .dz-colonne .dash-presentation-groupe > .dash-presentation { flex: 1 1 auto; min-width: 0; }
   /* ce qui se déplie s'ouvre dans la colonne, sous son bouton, à la même largeur (la colonne défile au besoin) */
   .dash-widgets .dz-colonne .cj-corps, .dash-widgets .dz-colonne .choix-liste, .dash-widgets .dz-colonne .choix-versions,
@@ -2976,3 +2977,32 @@ main.secours { max-width: 820px; }
 }
 /* Téléphone : les colonnes s'effacent, les widgets restent empilés sous le plan comme avant */
 @media (max-width: 720px) { .dz-colonne { display: contents; } }
+
+/* Barre du haut : petits boutons-icônes propres à la page (accueil : le thème), avant « Se déconnecter » */
+.barre-outils { display: flex; align-items: center; gap: 6px; margin: 0 14px 0 auto; }
+.barre-icone { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px; padding: 0; border-radius: 9px;
+    color: var(--texte); background: transparent; border: 1px solid var(--bord); cursor: pointer; }
+.barre-icone:hover, .barre-icone[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
+.barre-icone .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.barre .theme-liste { top: calc(100% + 8px); bottom: auto; right: 0; z-index: 70; }
+.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Accueil (tablette, grand écran) : en haut au centre, l'interrupteur Mes classes | Simulées et le choix de la classe
+   (avec les versions de son plan), entre les deux colonnes ; le plan de classe commence dessous. */
+@media (min-width: 721px) {
+  .dash-widgets .dz-haut-milieu { top: 12px; left: calc(var(--colonne) + 32px); right: calc(var(--colonne) + 32px); z-index: 7;
+      flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px; }
+  .dash-vue.mode-simule .dz-haut-milieu { top: 34px; }
+  .dz-haut-milieu > .interrupteur-classes, .dz-haut-milieu > .dash-choix-classe { flex: 0 1 280px; min-width: 0; width: 280px; box-sizing: border-box; }
+  .dz-haut-milieu > .dash-choix-classe > .dash-widget { width: 100%; box-sizing: border-box; min-height: 54px; }
+  .dz-haut-milieu .ic-choix { flex: 1 1 0; min-width: 0; }
+  .dz-haut-milieu .choix-liste { width: max-content; min-width: 100%; max-width: min(440px, calc(100vw - 60px)); max-height: 60vh; }
+  .dash-vue { padding-top: 76px; }
+  .dash-vue.mode-simule { padding-top: 98px; }
+}
+@media (min-width: 721px) and (max-width: 1199px) {
+  .dz-haut-milieu .ic-choix small { display: none; }
+  .dz-haut-milieu > .interrupteur-classes, .dz-haut-milieu > .dash-choix-classe { flex-basis: 300px; width: 300px; max-width: 100%; }
+  .dash-vue { padding-top: 136px; }
+  .dash-vue.mode-simule { padding-top: 158px; }
+}
