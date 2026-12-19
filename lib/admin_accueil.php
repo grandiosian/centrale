@@ -724,355 +724,361 @@ function page_tableau_de_bord(): void
                     </div>
                 </div>
                 <nav class="dash-widgets" aria-label="Accès rapide">
-                    <div class="dz dz-haut-centre">
-                        <?php /* Gros interrupteur : l'accueil montre soit les vraies classes, soit les classes simulées (jamais les deux) */ ?>
-                        <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
-                            <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
-                               title="Vos classes : cours, plans, élèves à valider">
-                                <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
-                            <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
-                               title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
-                                <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
-                        </div>
-                        <button type="button" class="dash-widget dash-alerte" id="dash-alerte" data-panneau="alerte-detail" data-titre="Session non désanonymisée" hidden>
-                            <?= dash_icone('alerte') ?>
-                            <span><strong>Session non désanonymisée</strong><small>Charger les noms des classes</small></span>
-                        </button>
-                        <?php if ($a_valider): ?>
-                            <button type="button" class="dash-widget dash-valider" data-panneau="a-valider" data-titre="À valider sur la plateforme">
-                                <?= dash_icone('valider') ?>
-                                <span>À valider sur la plateforme</span><b class="compte-pastille"><?= (int) $total_av ?></b>
+                    <?php /* Deux colonnes de même largeur, qui défilent : à gauche les classes et le suivi, à droite l'heure,
+                             le prochain cours et les outils. Les anciennes zones (dz-…) y sont rangées telles quelles (display: contents). */ ?>
+                    <div class="dz-colonne dz-colonne-gauche">
+                        <div class="dz dz-haut-centre">
+                            <?php /* Gros interrupteur : l'accueil montre soit les vraies classes, soit les classes simulées (jamais les deux) */ ?>
+                            <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
+                                <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
+                                   title="Vos classes : cours, plans, élèves à valider">
+                                    <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
+                                <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
+                                   title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
+                                    <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
+                            </div>
+                            <button type="button" class="dash-widget dash-alerte" id="dash-alerte" data-panneau="alerte-detail" data-titre="Session non désanonymisée" hidden>
+                                <?= dash_icone('alerte') ?>
+                                <span><strong>Session non désanonymisée</strong><small>Charger les noms des classes</small></span>
                             </button>
-                        <?php endif; ?>
-                        <?php if ($plans_classes): ?>
-                            <div class="dash-choix-classe" id="choix-classe">
-                                <button type="button" class="dash-widget choix-bouton" id="choix-bouton" aria-haspopup="listbox" aria-expanded="false">
-                                    <?= dash_icone('cours') ?><span class="choix-courant" id="choix-courant">Voir une classe…</span>
+                            <?php if ($a_valider): ?>
+                                <button type="button" class="dash-widget dash-valider" data-panneau="a-valider" data-titre="À valider sur la plateforme">
+                                    <?= dash_icone('valider') ?>
+                                    <span>À valider sur la plateforme</span><b class="compte-pastille"><?= (int) $total_av ?></b>
                                 </button>
-                                <ul class="choix-liste" id="choix-liste" role="listbox" hidden>
-                                    <li role="option" data-valeur="">Voir une classe…</li>
-                                    <?php $etablissement_precedent = null; ?>
-                                    <?php foreach ($plans_classes as $i => $p): ?>
-                                        <?php $etablissement = $p['college'] !== '' ? $p['college'] : 'Sans établissement'; ?>
-                                        <?php if ($etablissement !== $etablissement_precedent): ?>
-                                            <li role="presentation" class="choix-etablissement"><?= h($etablissement) ?></li>
-                                            <?php $etablissement_precedent = $etablissement; ?>
+                            <?php endif; ?>
+                            <?php if ($plans_classes): ?>
+                                <div class="dash-choix-classe" id="choix-classe">
+                                    <button type="button" class="dash-widget choix-bouton" id="choix-bouton" aria-haspopup="listbox" aria-expanded="false">
+                                        <?= dash_icone('cours') ?><span class="choix-courant" id="choix-courant">Voir une classe…</span>
+                                    </button>
+                                    <ul class="choix-liste" id="choix-liste" role="listbox" hidden>
+                                        <li role="option" data-valeur="">Voir une classe…</li>
+                                        <?php $etablissement_precedent = null; ?>
+                                        <?php foreach ($plans_classes as $i => $p): ?>
+                                            <?php $etablissement = $p['college'] !== '' ? $p['college'] : 'Sans établissement'; ?>
+                                            <?php if ($etablissement !== $etablissement_precedent): ?>
+                                                <li role="presentation" class="choix-etablissement"><?= h($etablissement) ?></li>
+                                                <?php $etablissement_precedent = $etablissement; ?>
+                                            <?php endif; ?>
+                                            <li role="option" data-valeur="<?= $i ?>"><?= $p['pastille'] ?> <span><?= h($p['libelle']) ?></span></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                    <div class="choix-versions" id="choix-versions" hidden>
+                                        <p class="choix-versions-titre">Versions</p>
+                                        <ul class="choix-versions-liste" id="choix-versions-liste" role="listbox"></ul>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($etabs): ?>
+                                <div class="cours-jour" id="cours-jour">
+                                    <?php $cj_auj = $jours_cj[$aujourdhui]; ?>
+                                    <button type="button" class="dash-widget cj-tete" id="cj-tete" aria-expanded="true" aria-controls="cj-corps">
+                                        <?= dash_icone('calendrier') ?><span id="cj-titre"><?= h($cj_auj['titre']) ?></span>
+                                        <b class="compte-pastille" id="cj-compte"<?= $cj_auj['n'] ? '' : ' hidden' ?>><?= (int) $cj_auj['n'] ?></b>
+                                    </button>
+                                    <div class="cj-corps" id="cj-corps">
+                                        <nav class="cj-nav" aria-label="Changer de jour">
+                                            <button type="button" class="cj-fleche" data-pas="-1" title="Jour précédent" aria-label="Jour précédent">‹</button>
+                                            <span class="cj-jours">
+                                                <?php foreach ($jours_cj as $date_cj => $j): ?>
+                                                    <button type="button" class="cj-choix-jour<?= $date_cj === $aujourdhui ? ' cj-auj' : '' ?>" data-jour="<?= h($date_cj) ?>"
+                                                            data-titre="<?= h($j['titre']) ?>" data-n="<?= (int) $j['n'] ?>" aria-pressed="<?= $date_cj === $aujourdhui ? 'true' : 'false' ?>"
+                                                            title="<?= h(ucfirst(date_lisible($date_cj)) . ' : ' . ($j['n'] ? $j['n'] . ' cours' : 'pas de cours')) ?>"><?= h($j['court']) ?><small><?= (int) substr($date_cj, 8, 2) ?></small></button>
+                                                <?php endforeach; ?>
+                                            </span>
+                                            <button type="button" class="cj-fleche" data-pas="1" title="Jour suivant" aria-label="Jour suivant">›</button>
+                                            <button type="button" class="cj-retour" id="cj-retour" hidden>Aujourd’hui</button>
+                                        </nav>
+                                        <?php foreach ($jours_cj as $date_cj => $jcj): $grilles_jour = $jcj['grilles']; ?>
+                                        <div class="cj-jour" data-jour="<?= h($date_cj) ?>"<?= $date_cj === $aujourdhui ? '' : ' hidden' ?>>
+                                        <?php if (!$jcj['jour_reel']): ?>
+                                            <div class="cj-rien">
+                                                <p><?= $simu ? ($date_cj === $aujourdhui ? 'Pas de cours simulé aujourd’hui.' : 'Pas de cours simulé ce jour-là.')
+                                                    : ($date_cj === $aujourdhui ? 'Pas de cours de vos classes aujourd’hui.' : 'Pas de cours de vos classes ce jour-là.') ?></p>
+                                                <?php if ($jcj['sans_cours']): ?>
+                                                    <ul class="cj-pourquoi">
+                                                        <?php foreach ($jcj['sans_cours'] as $x): ?>
+                                                            <li><strong><?= h($x['etablissement']) ?></strong> : <?= h($x['texte']) ?>
+                                                                <a href="./?p=edt&amp;etab=<?= (int) $x['id'] ?>">Emploi du temps</a></li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                <?php endif; ?>
+                                            </div>
                                         <?php endif; ?>
-                                        <li role="option" data-valeur="<?= $i ?>"><?= $p['pastille'] ?> <span><?= h($p['libelle']) ?></span></li>
+                                        <?php foreach ($grilles_jour as $g): ?>
+                                            <?php if ($g['simule']): ?><p class="cj-etab cj-etab-simule"><?= h($g['nom']) ?> · classes simulées</p>
+                                            <?php elseif (count($grilles_jour) > 1): ?><p class="cj-etab"><?= h($g['nom']) ?></p><?php endif; ?>
+                                            <ol class="cj-grille">
+                                                <?php $couvert = 0; foreach ($g['creneaux'] as $i => $c):
+                                                    $ici = array_values(array_filter($g['seances'], fn($x) => $x['creneau_id'] === (int) $c['id']));
+                                                    $etat = $date_cj < $aujourdhui ? 'passe' : ($date_cj > $aujourdhui ? '' : ($c['fin'] <= $heure ? 'passe' : ($c['debut'] <= $heure ? 'maintenant' : '')));
+                                                    foreach ($ici as $x) { $couvert = max($couvert, $i + max(1, $x['duree']) - 1); } ?>
+                                                    <li class="cj-ligne <?= $etat ?>">
+                                                        <span class="cj-heure"><?= h($c['debut']) ?><small><?= h($c['libelle']) ?></small></span>
+                                                        <span class="cj-cases">
+                                                        <?php if ($ici): foreach ($ici as $x): $cj = $cours_jour[$x['k']]; ?>
+                                                            <button type="button" class="cj-cours<?= $cj['annule'] ? ' annule' : '' ?>" data-cours="<?= (int) $x['k'] ?>" aria-pressed="false"
+                                                                    title="<?= h($cj['classe'] . ' · ' . $cj['debut'] . '–' . $cj['fin'] . ($cj['salle'] !== '' ? ' · salle ' . $cj['salle'] : '') . ($cj['annule'] ? ' · annulé' : '') . ' : afficher le plan de classe') ?>">
+                                                                <?= $cj['pastille'] ?>
+                                                                <span class="cj-infos"><?= h($cj['salle'] !== '' ? $cj['salle'] : 'sans salle') ?><?= $cj['intitule'] !== '' ? ' · ' . h($cj['intitule']) : '' ?></span>
+                                                                <span class="cj-fin"><?= $cj['annule'] ? 'annulé' : '→ ' . h($cj['fin']) ?></span>
+                                                                <?php if (!$cj['annule']): ?><span class="cj-statut" data-cours="<?= (int) $x['k'] ?>" hidden></span><?php endif; ?>
+                                                            </button>
+                                                        <?php endforeach; elseif ($i <= $couvert && $i > 0): ?>
+                                                            <span class="cj-suite" aria-hidden="true"></span>
+                                                        <?php else: ?>
+                                                            <span class="cj-libre">—</span>
+                                                        <?php endif; ?>
+                                                        </span>
+                                                    </li>
+                                                <?php endforeach; ?>
+                                            </ol>
+                                        <?php endforeach; ?>
+                                        </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                                <script type="application/json" id="json-cours-jour"><?= json_encode($cours_jour, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+                            <?php endif; ?>
+                            <?php if ($plans_classes || $cours_jour || $en_cours_maintenant): ?>
+                                <button type="button" class="dash-widget feuille-bouton" id="feuille-bouton"
+                                        title="Tous les élèves d'un coup, comme une feuille d'appel : absent, retard, critères de −− à ++, oubli de matériel, commentaire">
+                                    <?= dash_icone('calendrier') ?><span><strong>Feuille de séance</strong><small id="feuille-statut">appel, observations, oublis : tout d’un coup</small></span>
+                                </button>
+                                <div class="reperes-widget" id="reperes-widget">
+                                    <button type="button" class="dash-widget reperes-tete" id="reperes-tete" aria-expanded="false" aria-controls="reperes-panneau"
+                                            title="Icônes au-dessus des élèves : ce qui est observé en classe (appel, cartons) et ce que montre la plateforme (activité dans les ateliers)">
+                                        <?= dash_icone('oeil') ?><span>Repères des élèves</span><span class="reperes-fleche" aria-hidden="true">▾</span>
+                                    </button>
+                                    <div class="reperes-panneau" id="reperes-panneau" hidden>
+                                        <div class="reperes-source">
+                                            <label class="reperes-afficher"><input type="checkbox" id="classe-afficher" checked> <strong>Observé en classe</strong></label>
+                                            <p class="discret reperes-aide">Ce que vous notez : appel, notes de séance, cartons. Enregistré sur la Centrale, par numéro. Ronds et cartons, sous le nom.</p>
+                                            <ul class="reperes-legende" id="classe-legende"></ul>
+                                        </div>
+                                        <div class="reperes-source">
+                                            <label class="reperes-afficher"><input type="checkbox" id="reperes-afficher" checked> <strong>Sur la plateforme</strong></label>
+                                            <p class="discret reperes-aide">Calculé d’après l’activité dans les ateliers, en comparant l’élève à sa classe. ☁ puis carrés, au-dessus de la photo.</p>
+                                            <ul class="reperes-legende" id="reperes-legende"></ul>
+                                        </div>
+                                        <div class="reperes-source">
+                                            <label class="reperes-afficher"><input type="checkbox" id="liens-afficher" checked> <strong>Liens entre élèves</strong></label>
+                                            <p class="discret reperes-aide">Un arc relie les élèves notés ensemble (feuille de séance, cartons « avec qui ? »). Au survol d’un élève, seuls ses liens restent.</p>
+                                            <ul class="reperes-legende liens-legende">
+                                                <li><span class="lien-pastille lien-altercation">⚔️</span> Altercation : à séparer</li>
+                                                <li><span class="lien-pastille lien-dissipation">💬</span> Bavardage, dissipation : à séparer</li>
+                                                <li><span class="lien-pastille lien-entente">🤝</span> Bonne dynamique : à garder ensemble</li>
+                                            </ul>
+                                        </div>
+                                        <p class="discret reperes-aide">Le détail chiffré est dans la fiche de l’élève (clic sur l’élève).</p>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="dz dz-bas-gauche">
+                            <?php if ($etabs): ?>
+                                <button type="button" class="dash-widget" data-panneau="calendrier" data-titre="Semaine de cours"><?= dash_icone('calendrier') ?><span>Calendrier</span></button>
+                            <?php endif; ?>
+                            <button type="button" class="dash-widget" data-panneau="connexions" data-titre="Monitoring"><?= dash_icone('connexions') ?><span>Monitoring</span></button>
+                        </div>
+                    </div>
+                    <div class="dz-colonne dz-colonne-droite">
+                        <div class="dz dz-bas-centre">
+                            <div class="compte-carte<?= $suivant ? '' : ' vide' ?>">
+                            <?php if ($suivant): ?>
+                                <button type="button" class="dash-compte" id="dash-compte" data-panneau="prochains" data-titre="Prochains cours"
+                                    data-jours="<?= $suivant_jours ?>" data-debut="<?= $suivant_debut ?>">
+                                    <span class="compte-cadran">
+                                        <svg class="compte-anneau" viewBox="-100 -100 200 200" aria-hidden="true">
+                                            <circle class="cadran-fond" r="96"/>
+                                            <path id="compte-secteur" class="cadran-secteur" d=""/>
+                                            <g id="compte-graduations"></g>
+                                            <line id="compte-aig-h" class="aiguille aiguille-h" x1="0" y1="0" x2="0" y2="-48"/>
+                                            <line id="compte-aig-m" class="aiguille aiguille-m" x1="0" y1="0" x2="0" y2="-70"/>
+                                            <line id="compte-aig-s" class="aiguille aiguille-s" x1="0" y1="0" x2="0" y2="-80"/>
+                                            <circle r="4" class="cadran-centre"/>
+                                        </svg>
+                                    </span>
+                                    <dl class="horloge-infos compte-infos">
+                                        <div><dt>Heure</dt><dd id="compte-heure">--:--</dd></div>
+                                        <div><dt>Début</dt><dd><?= h($suivant['debut']) ?></dd></div>
+                                        <div><dt>Fin</dt><dd><?= h($suivant['fin']) ?></dd></div>
+                                        <div><dt>Reste</dt><dd id="compte-reste">--</dd></div>
+                                    </dl>
+                                    <span class="compte-texte">
+                                        <small>Prochain cours · <?= h(quand_seance($suivant['date'], $aujourdhui)) ?> <?= h($suivant['debut']) ?>–<?= h($suivant['fin']) ?></small>
+                                        <strong><?= h($suivant['intitule'] ?: 'Cours') ?> · <?= pastille_classe($suivant['classe_id'], groupe_seance($suivant)) ?></strong>
+                                        <em><?= $suivant['salle'] ? 'Salle ' . h($suivant['salle']) . ' · ' : '' ?><?= h($suivant['etablissement']) ?></em>
+                                    </span>
+                                </button>
+                            <?php else: ?>
+                                <p class="dash-compte-vide">Aucun cours prévu</p>
+                            <?php endif; ?>
+                            <div class="dz-simuler">
+                                <button type="button" class="dash-simuler-rond" id="simuler-cours" aria-pressed="false"
+                                    title="Afficher un cours de démonstration avec un compte à rebours, sans toucher à l'emploi du temps" aria-label="Simuler un cours">
+                                    <span class="icone-play"><?= dash_icone('simuler') ?></span>
+                                    <span class="icone-pause"><?= dash_icone('pause') ?></span>
+                                </button>
+                                <span class="simuler-titre" id="simuler-titre">Simuler un cours</span>
+                            </div>
+                            </div>
+                        </div>
+                        <div class="dz dz-haut-droite">
+                            <div class="dash-horloge" id="dash-horloge" hidden
+                             data-debut="<?= $en_cours_maintenant ? minutes($en_cours_maintenant[0]['debut']) * 60 : '' ?>"
+                             data-fin="<?= $en_cours_maintenant ? minutes($en_cours_maintenant[0]['fin']) * 60 : '' ?>"
+                             data-maintenant="<?= $sec_maintenant ?>">
+                            <svg class="dash-cadran" viewBox="-100 -100 200 200" aria-hidden="true">
+                                <circle r="96" class="cadran-fond"/>
+                                <path id="horloge-secteur" class="cadran-secteur" d=""/>
+                                <g id="horloge-graduations"></g>
+                                <line id="aig-h" class="aiguille aiguille-h" x1="0" y1="0" x2="0" y2="-50"/>
+                                <line id="aig-m" class="aiguille aiguille-m" x1="0" y1="0" x2="0" y2="-74"/>
+                                <line id="aig-s" class="aiguille aiguille-s" x1="0" y1="0" x2="0" y2="-84"/>
+                                <circle r="4" class="cadran-centre"/>
+                            </svg>
+                            <dl class="horloge-infos">
+                                <div><dt>Heure</dt><dd id="horloge-heure">--:--</dd></div>
+                                <div><dt>Début</dt><dd id="barre-debut">--:--</dd></div>
+                                <div><dt>Fin</dt><dd id="barre-fin">--:--</dd></div>
+                                <div><dt>Reste</dt><dd id="barre-reste">--</dd></div>
+                            </dl>
+                            <div class="barre-piste"><div class="barre-remplie" id="barre-fill"></div></div>
+                            <p class="horloge-meteo" id="horloge-meteo" hidden>
+                                <?php foreach (['soleil', 'nuage', 'pluie', 'neige', 'orage', 'lune'] as $icone): ?><span class="meteo-ico" data-icone="<?= $icone ?>" hidden><?= dash_icone($icone) ?></span><?php endforeach; ?>
+                                <span id="horloge-temp"></span><span id="horloge-ciel"></span><small>aperçu</small>
+                            </p>
+                        </div>
+                        </div>
+                        <div class="dz dz-bas-droite">
+                            <div class="theme-menu" id="theme-menu">
+                                <button type="button" class="dash-widget" id="theme-apercu" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-liste" title="Changer l’ambiance de l’accueil (aperçu)"><?= dash_icone('theme') ?><span>Thème : <span id="theme-apercu-nom">Automatique</span></span></button>
+                                <ul class="theme-liste" id="theme-liste" role="menu" hidden>
+                                    <?php $groupe_precedent = null; ?>
+                                    <?php foreach (themes_apercu() as $cle => $theme): ?>
+                                        <?php if ($theme['groupe'] !== $groupe_precedent): ?>
+                                            <li role="presentation" class="theme-groupe"><?= h($theme['groupe']) ?></li>
+                                            <?php $groupe_precedent = $theme['groupe']; ?>
+                                        <?php endif; ?>
+                                        <li role="none"><button type="button" role="menuitemradio" aria-checked="<?= $cle === 'auto' ? 'true' : 'false' ?>" class="theme-option" data-theme="<?= h($cle) ?>"><?= h($theme['nom']) ?></button></li>
                                     <?php endforeach; ?>
                                 </ul>
-                                <div class="choix-versions" id="choix-versions" hidden>
-                                    <p class="choix-versions-titre">Versions</p>
-                                    <ul class="choix-versions-liste" id="choix-versions-liste" role="listbox"></ul>
-                                </div>
                             </div>
-                        <?php endif; ?>
-                        <?php if ($etabs): ?>
-                            <div class="cours-jour" id="cours-jour">
-                                <?php $cj_auj = $jours_cj[$aujourdhui]; ?>
-                                <button type="button" class="dash-widget cj-tete" id="cj-tete" aria-expanded="true" aria-controls="cj-corps">
-                                    <?= dash_icone('calendrier') ?><span id="cj-titre"><?= h($cj_auj['titre']) ?></span>
-                                    <b class="compte-pastille" id="cj-compte"<?= $cj_auj['n'] ? '' : ' hidden' ?>><?= (int) $cj_auj['n'] ?></b>
-                                </button>
-                                <div class="cj-corps" id="cj-corps">
-                                    <nav class="cj-nav" aria-label="Changer de jour">
-                                        <button type="button" class="cj-fleche" data-pas="-1" title="Jour précédent" aria-label="Jour précédent">‹</button>
-                                        <span class="cj-jours">
-                                            <?php foreach ($jours_cj as $date_cj => $j): ?>
-                                                <button type="button" class="cj-choix-jour<?= $date_cj === $aujourdhui ? ' cj-auj' : '' ?>" data-jour="<?= h($date_cj) ?>"
-                                                        data-titre="<?= h($j['titre']) ?>" data-n="<?= (int) $j['n'] ?>" aria-pressed="<?= $date_cj === $aujourdhui ? 'true' : 'false' ?>"
-                                                        title="<?= h(ucfirst(date_lisible($date_cj)) . ' : ' . ($j['n'] ? $j['n'] . ' cours' : 'pas de cours')) ?>"><?= h($j['court']) ?><small><?= (int) substr($date_cj, 8, 2) ?></small></button>
-                                            <?php endforeach; ?>
-                                        </span>
-                                        <button type="button" class="cj-fleche" data-pas="1" title="Jour suivant" aria-label="Jour suivant">›</button>
-                                        <button type="button" class="cj-retour" id="cj-retour" hidden>Aujourd’hui</button>
-                                    </nav>
-                                    <?php foreach ($jours_cj as $date_cj => $jcj): $grilles_jour = $jcj['grilles']; ?>
-                                    <div class="cj-jour" data-jour="<?= h($date_cj) ?>"<?= $date_cj === $aujourdhui ? '' : ' hidden' ?>>
-                                    <?php if (!$jcj['jour_reel']): ?>
-                                        <div class="cj-rien">
-                                            <p><?= $simu ? ($date_cj === $aujourdhui ? 'Pas de cours simulé aujourd’hui.' : 'Pas de cours simulé ce jour-là.')
-                                                : ($date_cj === $aujourdhui ? 'Pas de cours de vos classes aujourd’hui.' : 'Pas de cours de vos classes ce jour-là.') ?></p>
-                                            <?php if ($jcj['sans_cours']): ?>
-                                                <ul class="cj-pourquoi">
-                                                    <?php foreach ($jcj['sans_cours'] as $x): ?>
-                                                        <li><strong><?= h($x['etablissement']) ?></strong> : <?= h($x['texte']) ?>
-                                                            <a href="./?p=edt&amp;etab=<?= (int) $x['id'] ?>">Emploi du temps</a></li>
-                                                    <?php endforeach; ?>
-                                                </ul>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php endif; ?>
-                                    <?php foreach ($grilles_jour as $g): ?>
-                                        <?php if ($g['simule']): ?><p class="cj-etab cj-etab-simule"><?= h($g['nom']) ?> · classes simulées</p>
-                                        <?php elseif (count($grilles_jour) > 1): ?><p class="cj-etab"><?= h($g['nom']) ?></p><?php endif; ?>
-                                        <ol class="cj-grille">
-                                            <?php $couvert = 0; foreach ($g['creneaux'] as $i => $c):
-                                                $ici = array_values(array_filter($g['seances'], fn($x) => $x['creneau_id'] === (int) $c['id']));
-                                                $etat = $date_cj < $aujourdhui ? 'passe' : ($date_cj > $aujourdhui ? '' : ($c['fin'] <= $heure ? 'passe' : ($c['debut'] <= $heure ? 'maintenant' : '')));
-                                                foreach ($ici as $x) { $couvert = max($couvert, $i + max(1, $x['duree']) - 1); } ?>
-                                                <li class="cj-ligne <?= $etat ?>">
-                                                    <span class="cj-heure"><?= h($c['debut']) ?><small><?= h($c['libelle']) ?></small></span>
-                                                    <span class="cj-cases">
-                                                    <?php if ($ici): foreach ($ici as $x): $cj = $cours_jour[$x['k']]; ?>
-                                                        <button type="button" class="cj-cours<?= $cj['annule'] ? ' annule' : '' ?>" data-cours="<?= (int) $x['k'] ?>" aria-pressed="false"
-                                                                title="<?= h($cj['classe'] . ' · ' . $cj['debut'] . '–' . $cj['fin'] . ($cj['salle'] !== '' ? ' · salle ' . $cj['salle'] : '') . ($cj['annule'] ? ' · annulé' : '') . ' : afficher le plan de classe') ?>">
-                                                            <?= $cj['pastille'] ?>
-                                                            <span class="cj-infos"><?= h($cj['salle'] !== '' ? $cj['salle'] : 'sans salle') ?><?= $cj['intitule'] !== '' ? ' · ' . h($cj['intitule']) : '' ?></span>
-                                                            <span class="cj-fin"><?= $cj['annule'] ? 'annulé' : '→ ' . h($cj['fin']) ?></span>
-                                                            <?php if (!$cj['annule']): ?><span class="cj-statut" data-cours="<?= (int) $x['k'] ?>" hidden></span><?php endif; ?>
-                                                        </button>
-                                                    <?php endforeach; elseif ($i <= $couvert && $i > 0): ?>
-                                                        <span class="cj-suite" aria-hidden="true"></span>
-                                                    <?php else: ?>
-                                                        <span class="cj-libre">—</span>
-                                                    <?php endif; ?>
-                                                    </span>
-                                                </li>
-                                            <?php endforeach; ?>
-                                        </ol>
-                                    <?php endforeach; ?>
-                                    </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                            <script type="application/json" id="json-cours-jour"><?= json_encode($cours_jour, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-                        <?php endif; ?>
-                        <?php if ($plans_classes || $cours_jour || $en_cours_maintenant): ?>
-                            <button type="button" class="dash-widget feuille-bouton" id="feuille-bouton"
-                                    title="Tous les élèves d'un coup, comme une feuille d'appel : absent, retard, critères de −− à ++, oubli de matériel, commentaire">
-                                <?= dash_icone('calendrier') ?><span><strong>Feuille de séance</strong><small id="feuille-statut">appel, observations, oublis : tout d’un coup</small></span>
-                            </button>
-                            <div class="reperes-widget" id="reperes-widget">
-                                <button type="button" class="dash-widget reperes-tete" id="reperes-tete" aria-expanded="false" aria-controls="reperes-panneau"
-                                        title="Icônes au-dessus des élèves : ce qui est observé en classe (appel, cartons) et ce que montre la plateforme (activité dans les ateliers)">
-                                    <?= dash_icone('oeil') ?><span>Repères des élèves</span><span class="reperes-fleche" aria-hidden="true">▾</span>
-                                </button>
-                                <div class="reperes-panneau" id="reperes-panneau" hidden>
-                                    <div class="reperes-source">
-                                        <label class="reperes-afficher"><input type="checkbox" id="classe-afficher" checked> <strong>Observé en classe</strong></label>
-                                        <p class="discret reperes-aide">Ce que vous notez : appel, notes de séance, cartons. Enregistré sur la Centrale, par numéro. Ronds et cartons, sous le nom.</p>
-                                        <ul class="reperes-legende" id="classe-legende"></ul>
-                                    </div>
-                                    <div class="reperes-source">
-                                        <label class="reperes-afficher"><input type="checkbox" id="reperes-afficher" checked> <strong>Sur la plateforme</strong></label>
-                                        <p class="discret reperes-aide">Calculé d’après l’activité dans les ateliers, en comparant l’élève à sa classe. ☁ puis carrés, au-dessus de la photo.</p>
-                                        <ul class="reperes-legende" id="reperes-legende"></ul>
-                                    </div>
-                                    <div class="reperes-source">
-                                        <label class="reperes-afficher"><input type="checkbox" id="liens-afficher" checked> <strong>Liens entre élèves</strong></label>
-                                        <p class="discret reperes-aide">Un arc relie les élèves notés ensemble (feuille de séance, cartons « avec qui ? »). Au survol d’un élève, seuls ses liens restent.</p>
-                                        <ul class="reperes-legende liens-legende">
-                                            <li><span class="lien-pastille lien-altercation">⚔️</span> Altercation : à séparer</li>
-                                            <li><span class="lien-pastille lien-dissipation">💬</span> Bavardage, dissipation : à séparer</li>
-                                            <li><span class="lien-pastille lien-entente">🤝</span> Bonne dynamique : à garder ensemble</li>
-                                        </ul>
-                                    </div>
-                                    <p class="discret reperes-aide">Le détail chiffré est dans la fiche de l’élève (clic sur l’élève).</p>
-                                </div>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-                    <div class="dz dz-haut-droite">
-                        <div class="dash-horloge" id="dash-horloge" hidden
-                         data-debut="<?= $en_cours_maintenant ? minutes($en_cours_maintenant[0]['debut']) * 60 : '' ?>"
-                         data-fin="<?= $en_cours_maintenant ? minutes($en_cours_maintenant[0]['fin']) * 60 : '' ?>"
-                         data-maintenant="<?= $sec_maintenant ?>">
-                        <svg class="dash-cadran" viewBox="-100 -100 200 200" aria-hidden="true">
-                            <circle r="96" class="cadran-fond"/>
-                            <path id="horloge-secteur" class="cadran-secteur" d=""/>
-                            <g id="horloge-graduations"></g>
-                            <line id="aig-h" class="aiguille aiguille-h" x1="0" y1="0" x2="0" y2="-50"/>
-                            <line id="aig-m" class="aiguille aiguille-m" x1="0" y1="0" x2="0" y2="-74"/>
-                            <line id="aig-s" class="aiguille aiguille-s" x1="0" y1="0" x2="0" y2="-84"/>
-                            <circle r="4" class="cadran-centre"/>
-                        </svg>
-                        <dl class="horloge-infos">
-                            <div><dt>Heure</dt><dd id="horloge-heure">--:--</dd></div>
-                            <div><dt>Début</dt><dd id="barre-debut">--:--</dd></div>
-                            <div><dt>Fin</dt><dd id="barre-fin">--:--</dd></div>
-                            <div><dt>Reste</dt><dd id="barre-reste">--</dd></div>
-                        </dl>
-                        <div class="barre-piste"><div class="barre-remplie" id="barre-fill"></div></div>
-                        <p class="horloge-meteo" id="horloge-meteo" hidden>
-                            <?php foreach (['soleil', 'nuage', 'pluie', 'neige', 'orage', 'lune'] as $icone): ?><span class="meteo-ico" data-icone="<?= $icone ?>" hidden><?= dash_icone($icone) ?></span><?php endforeach; ?>
-                            <span id="horloge-temp"></span><span id="horloge-ciel"></span><small>aperçu</small>
-                        </p>
-                    </div>
-                    </div>
-                    <div class="dz dz-bas-centre">
-                        <div class="compte-carte<?= $suivant ? '' : ' vide' ?>">
-                        <?php if ($suivant): ?>
-                            <button type="button" class="dash-compte" id="dash-compte" data-panneau="prochains" data-titre="Prochains cours"
-                                data-jours="<?= $suivant_jours ?>" data-debut="<?= $suivant_debut ?>">
-                                <span class="compte-cadran">
-                                    <svg class="compte-anneau" viewBox="-100 -100 200 200" aria-hidden="true">
-                                        <circle class="cadran-fond" r="96"/>
-                                        <path id="compte-secteur" class="cadran-secteur" d=""/>
-                                        <g id="compte-graduations"></g>
-                                        <line id="compte-aig-h" class="aiguille aiguille-h" x1="0" y1="0" x2="0" y2="-48"/>
-                                        <line id="compte-aig-m" class="aiguille aiguille-m" x1="0" y1="0" x2="0" y2="-70"/>
-                                        <line id="compte-aig-s" class="aiguille aiguille-s" x1="0" y1="0" x2="0" y2="-80"/>
-                                        <circle r="4" class="cadran-centre"/>
-                                    </svg>
-                                </span>
-                                <dl class="horloge-infos compte-infos">
-                                    <div><dt>Heure</dt><dd id="compte-heure">--:--</dd></div>
-                                    <div><dt>Début</dt><dd><?= h($suivant['debut']) ?></dd></div>
-                                    <div><dt>Fin</dt><dd><?= h($suivant['fin']) ?></dd></div>
-                                    <div><dt>Reste</dt><dd id="compte-reste">--</dd></div>
-                                </dl>
-                                <span class="compte-texte">
-                                    <small>Prochain cours · <?= h(quand_seance($suivant['date'], $aujourdhui)) ?> <?= h($suivant['debut']) ?>–<?= h($suivant['fin']) ?></small>
-                                    <strong><?= h($suivant['intitule'] ?: 'Cours') ?> · <?= pastille_classe($suivant['classe_id'], groupe_seance($suivant)) ?></strong>
-                                    <em><?= $suivant['salle'] ? 'Salle ' . h($suivant['salle']) . ' · ' : '' ?><?= h($suivant['etablissement']) ?></em>
-                                </span>
-                            </button>
-                        <?php else: ?>
-                            <p class="dash-compte-vide">Aucun cours prévu</p>
-                        <?php endif; ?>
-                        <div class="dz-simuler">
-                            <button type="button" class="dash-simuler-rond" id="simuler-cours" aria-pressed="false"
-                                title="Afficher un cours de démonstration avec un compte à rebours, sans toucher à l'emploi du temps" aria-label="Simuler un cours">
-                                <span class="icone-play"><?= dash_icone('simuler') ?></span>
-                                <span class="icone-pause"><?= dash_icone('pause') ?></span>
-                            </button>
-                            <span class="simuler-titre" id="simuler-titre">Simuler un cours</span>
-                        </div>
-                        </div>
-                    </div>
-                    <div class="dz dz-bas-gauche">
-                        <?php if ($etabs): ?>
-                            <button type="button" class="dash-widget" data-panneau="calendrier" data-titre="Semaine de cours"><?= dash_icone('calendrier') ?><span>Calendrier</span></button>
-                        <?php endif; ?>
-                        <button type="button" class="dash-widget" data-panneau="connexions" data-titre="Monitoring"><?= dash_icone('connexions') ?><span>Monitoring</span></button>
-                    </div>
-                    <div class="dz dz-centre-bas">
-                    </div>
-                    <div class="dz dz-bas-droite">
-                        <div class="theme-menu" id="theme-menu">
-                            <button type="button" class="dash-widget" id="theme-apercu" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-liste" title="Changer l’ambiance de l’accueil (aperçu)"><?= dash_icone('theme') ?><span>Thème : <span id="theme-apercu-nom">Automatique</span></span></button>
-                            <ul class="theme-liste" id="theme-liste" role="menu" hidden>
-                                <?php $groupe_precedent = null; ?>
-                                <?php foreach (themes_apercu() as $cle => $theme): ?>
-                                    <?php if ($theme['groupe'] !== $groupe_precedent): ?>
-                                        <li role="presentation" class="theme-groupe"><?= h($theme['groupe']) ?></li>
-                                        <?php $groupe_precedent = $theme['groupe']; ?>
-                                    <?php endif; ?>
-                                    <li role="none"><button type="button" role="menuitemradio" aria-checked="<?= $cle === 'auto' ? 'true' : 'false' ?>" class="theme-option" data-theme="<?= h($cle) ?>"><?= h($theme['nom']) ?></button></li>
-                                <?php endforeach; ?>
-                            </ul>
-                        </div>
-                        <form method="post" target="_blank" id="form-apercu" class="dash-forme">
-                            <?= csrf() ?>
-                            <input type="hidden" name="action" value="apercu_eleve">
-                            <button class="dash-widget" title="Ouvre le portail élève avec le compte test de la classe TEST, sans taper de code"><?= dash_icone('oeil') ?><span>Démo élève</span></button>
-                        </form>
-                        <?php /* TechnoStudio copié sur ce serveur : il voit la session enseignant (même site) */ ?>
-                        <a class="dash-widget" href="../miroir/technostudio/?mode=enseignant" target="_blank" rel="noopener" title="Ouvre TechnoStudio en mode enseignant : toute l’interface, sans verrou (vous êtes connecté ici)"><?= dash_icone('ts_prof') ?><span>TechnoStudio · enseignant</span></a>
-                        <a class="dash-widget" href="../miroir/technostudio/?mode=eleve" target="_blank" rel="noopener" title="Ouvre TechnoStudio comme le voient les élèves : parcours guidé, questions débloquées une à une"><?= dash_icone('ts_eleve') ?><span>TechnoStudio · élève</span></a>
-                        <?php
-                        // Présentation de l'atelier courant de la classe, version papier (FicheStudio), pour la correction : le cours en cours,
-                        // sinon le prochain. Même lien que « Correction en cours → » de la feuille de séance (plan.js) ; même onglet :
-                        // « Feuille d'appel » y ramène. ✎ : associer (ou changer) le document FicheStudio de cet atelier.
-                        $cours_pres = $en_cours_maintenant[0] ?? $suivant;
-                        if (!$cours_pres): ?>
-                            <div class="dash-presentation-groupe" id="dash-correction" hidden>
-                                <a class="dash-widget dash-presentation sans-fiche" href="appli.php/fichestudio/"><?= dash_icone('presentation') ?><span></span></a>
-                                <details class="dash-associer" hidden>
-                                    <summary class="dash-widget" aria-label="Choisir la version papier">✎</summary>
-                                    <form method="post" class="dash-associer-form">
-                                        <?= csrf() ?>
-                                        <input type="hidden" name="action" value="associer_fiche_atelier">
-                                        <input type="hidden" name="cle" value="">
-                                        <p><strong></strong><br><span class="discret"></span></p>
-                                        <select name="doc">
-                                            <option value="">— aucune —</option>
-                                            <?php foreach (documents_fichestudio() as $d): ?><option value="<?= h($d) ?>"><?= h($d) ?></option><?php endforeach; ?>
-                                        </select>
-                                        <button class="petit">Associer</button>
-                                    </form>
-                                </details>
-                            </div>
-                        <?php else:
-                            $fi = fiche_en_cours((int) $cours_pres['classe_id'], (int) ($cours_pres['groupe_id'] ?? 0));
-                            $at_pres = $fi['atelier'];
-                            $seance_pres = $cours_pres['date'] . ' ' . $cours_pres['debut'];
-                            $pastille_pres = pastille_classe((int) $cours_pres['classe_id'], groupe_seance($cours_pres));
-                            $moment = $en_cours_maintenant ? 'cours en cours' : 'prochain cours, ' . mb_strtolower(quand_seance($cours_pres['date'], $aujourdhui)) . ' à ' . $cours_pres['debut'];
-                            $source_pres = $at_pres ? ['calendrier' => 'calendrier de la classe', 'parcours' => 'parcours de la classe', 'plateforme' => 'travail des élèves'][$at_pres['source']] : '';
-                            $libelle_pres = $at_pres ? $at_pres['titre'] : ($fi['doc'] ? preg_replace('/\.fstudio$/i', '', $fi['doc']) : 'choisir');
-                            if ($fi['doc']):
-                                $doc_pres = preg_replace('/\.fstudio$/i', '', $fi['doc']);
-                                $po = $fi['position'];
-                                $ou = $po ? $po['feuille'] . ($po['total'] ? ', étape ' . $po['etape'] . ' / ' . $po['total'] : ($po['etape'] ? ', étape ' . $po['etape'] : '')) : '';
-                                $href_pres = 'appli.php/fichestudio/#presenter=' . rawurlencode($fi['fichier']) . '&classe=' . rawurlencode($fi['cible'])
-                                    . '&lancer=correction&seance=' . rawurlencode($seance_pres);
-                                $titre_pres = 'Correction papier (' . $moment . ')' . ($at_pres ? ' · atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . ')' : '')
-                                    . ' · FicheStudio : ' . $doc_pres . ($fi['devine'] ? ' (trouvé par son nom : ✎ pour confirmer ou changer)' : '')
-                                    . ($ou !== '' ? ' · reprise à ' . $ou : ' · depuis le début')
-                                    . ($fi['present'] ? '' : ' — ⚠ document pas encore rangé sur la Centrale (☁ Enregistrer dans FicheStudio)') . ' · « Feuille d’appel » ramène ici';
-                            else:
-                                $href_pres = 'appli.php/fichestudio/#classe=' . rawurlencode($fi['cible']) . '&seance=' . rawurlencode($seance_pres);
-                                $titre_pres = ($at_pres ? 'Atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . '), sans version papier associée : ✎ pour choisir son document FicheStudio. '
-                                    : 'Aucun atelier courant pour cette classe. ') . 'Le bouton ouvre FicheStudio avec la classe choisie (' . $moment . ').';
-                            endif; ?>
-                            <div class="dash-presentation-groupe" id="dash-correction">
-                                <a class="dash-widget dash-presentation<?= $fi['doc'] ? '' : ' sans-fiche' ?>" href="<?= h($href_pres) ?>" title="<?= h($titre_pres) ?>"><?= dash_icone('presentation') ?>
-                                    <span>Correction <?= $pastille_pres ?> <small><?= h(mb_strimwidth($libelle_pres, 0, 30, '…')) ?></small><?= $fi['doc'] ? '' : ' <em>sans fiche</em>' ?></span></a>
-                                <?php /* toujours là (caché sans atelier courant) : le choix d'une autre classe peut l'afficher */ ?>
-                                    <details class="dash-associer"<?= $at_pres ? '' : ' hidden' ?>>
-                                        <summary class="dash-widget" title="Version papier de « <?= h($at_pres['titre'] ?? '') ?> » : choisir le document FicheStudio" aria-label="Choisir la version papier">✎</summary>
+                            <form method="post" target="_blank" id="form-apercu" class="dash-forme">
+                                <?= csrf() ?>
+                                <input type="hidden" name="action" value="apercu_eleve">
+                                <button class="dash-widget" title="Ouvre le portail élève avec le compte test de la classe TEST, sans taper de code"><?= dash_icone('oeil') ?><span>Démo élève</span></button>
+                            </form>
+                            <?php /* TechnoStudio copié sur ce serveur : il voit la session enseignant (même site) */ ?>
+                            <a class="dash-widget" href="../miroir/technostudio/?mode=enseignant" target="_blank" rel="noopener" title="Ouvre TechnoStudio en mode enseignant : toute l’interface, sans verrou (vous êtes connecté ici)"><?= dash_icone('ts_prof') ?><span>TechnoStudio · enseignant</span></a>
+                            <a class="dash-widget" href="../miroir/technostudio/?mode=eleve" target="_blank" rel="noopener" title="Ouvre TechnoStudio comme le voient les élèves : parcours guidé, questions débloquées une à une"><?= dash_icone('ts_eleve') ?><span>TechnoStudio · élève</span></a>
+                            <?php
+                            // Présentation de l'atelier courant de la classe, version papier (FicheStudio), pour la correction : le cours en cours,
+                            // sinon le prochain. Même lien que « Correction en cours → » de la feuille de séance (plan.js) ; même onglet :
+                            // « Feuille d'appel » y ramène. ✎ : associer (ou changer) le document FicheStudio de cet atelier.
+                            $cours_pres = $en_cours_maintenant[0] ?? $suivant;
+                            if (!$cours_pres): ?>
+                                <div class="dash-presentation-groupe" id="dash-correction" hidden>
+                                    <a class="dash-widget dash-presentation sans-fiche" href="appli.php/fichestudio/"><?= dash_icone('presentation') ?><span></span></a>
+                                    <details class="dash-associer" hidden>
+                                        <summary class="dash-widget" aria-label="Choisir la version papier">✎</summary>
                                         <form method="post" class="dash-associer-form">
                                             <?= csrf() ?>
                                             <input type="hidden" name="action" value="associer_fiche_atelier">
-                                            <input type="hidden" name="cle" value="<?= h($at_pres['cle'] ?? '') ?>">
-                                            <p><strong><?= h($at_pres['titre'] ?? '') ?></strong><br><span class="discret">atelier courant (<?= h($source_pres) ?>) · version papier :</span></p>
+                                            <input type="hidden" name="cle" value="">
+                                            <p><strong></strong><br><span class="discret"></span></p>
                                             <select name="doc">
                                                 <option value="">— aucune —</option>
-                                                <?php foreach ($fi['documents'] as $d): ?>
-                                                    <option value="<?= h($d) ?>" <?= $fi['doc'] && nom_document_fichestudio((string) $fi['doc']) === $d ? 'selected' : '' ?>><?= h($d) ?></option>
-                                                <?php endforeach; ?>
+                                                <?php foreach (documents_fichestudio() as $d): ?><option value="<?= h($d) ?>"><?= h($d) ?></option><?php endforeach; ?>
                                             </select>
-                                            <?php if (!$fi['documents']): ?><p class="discret">Aucun document FicheStudio sur ce serveur pour l’instant : envoyez-les ci-dessous.</p><?php endif; ?>
                                             <button class="petit">Associer</button>
-                                            <div class="dash-envoyer-fiches">
-                                                <label class="btn petit secondaire">Envoyer des fiches (.fstudio)…
-                                                    <input type="file" id="envoi-fiches" accept=".fstudio,application/json" multiple hidden></label>
-                                                <p class="discret" id="envoi-fiches-etat">Depuis cet ordinateur (par exemple le dossier <code>data/fichestudio</code> de la Centrale locale) :
-                                                    elles sont rangées sur ce serveur, comme « ☁ Enregistrer » dans FicheStudio. Une fiche du même nom est remplacée.</p>
-                                            </div>
                                         </form>
-                                        <script>
-                                        /* Envoi de fiches FicheStudio vers ce serveur (api/fichestudio.php?document=…, session enseignant), puis rechargement. */
-                                        (function () {
-                                            var champ = document.getElementById('envoi-fiches'), etat = document.getElementById('envoi-fiches-etat');
-                                            if (!champ) return;
-                                            champ.addEventListener('change', async function () {
-                                                var fichiers = Array.prototype.slice.call(champ.files || []), ok = 0, erreurs = [];
-                                                for (var i = 0; i < fichiers.length; i++) {
-                                                    var f = fichiers[i], nom = f.name.replace(/\.fstudio$/i, '');
-                                                    etat.textContent = 'Envoi ' + (i + 1) + ' / ' + fichiers.length + ' : ' + nom + '…';
-                                                    try {
-                                                        var texte = await f.text();
-                                                        if (!/"format"\s*:\s*"fichestudio"/.test(texte.slice(0, 2000))) throw new Error('pas un document FicheStudio');
-                                                        var r = await fetch('../api/fichestudio.php?document=' + encodeURIComponent(nom), { method: 'POST', credentials: 'same-origin',
-                                                            headers: { 'Content-Type': 'application/json' }, body: texte });
-                                                        var j = await r.json().catch(function () { return {}; });
-                                                        if (!r.ok || j.ok === false) throw new Error(j.erreur || ('erreur ' + r.status));
-                                                        ok++;
-                                                    } catch (e) { erreurs.push(nom + ' : ' + e.message); }
-                                                }
-                                                etat.textContent = ok + ' fiche' + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : '') + (erreurs.length ? ' · non envoyées : ' + erreurs.join(' ; ') : '') + '.';
-                                                if (ok && !erreurs.length) setTimeout(function () { location.reload(); }, 900);
-                                            });
-                                        })();
-                                        </script>
                                     </details>
-                            </div>
-                        <?php endif; ?>
-                        <?php /* Outil réservé à l'enseignant : copie hors racine web, servie par admin/appli.php à la session enseignant */ ?>
-                        <a class="dash-widget" href="appli.php/fichestudio/" target="_blank" rel="noopener" title="Ouvre FicheStudio : mise en page des fiches d’atelier, compatible Affinity (réservé à l’enseignant connecté)"><?= dash_icone('fiche') ?><span>FicheStudio</span></a>
+                                </div>
+                            <?php else:
+                                $fi = fiche_en_cours((int) $cours_pres['classe_id'], (int) ($cours_pres['groupe_id'] ?? 0));
+                                $at_pres = $fi['atelier'];
+                                $seance_pres = $cours_pres['date'] . ' ' . $cours_pres['debut'];
+                                $pastille_pres = pastille_classe((int) $cours_pres['classe_id'], groupe_seance($cours_pres));
+                                $moment = $en_cours_maintenant ? 'cours en cours' : 'prochain cours, ' . mb_strtolower(quand_seance($cours_pres['date'], $aujourdhui)) . ' à ' . $cours_pres['debut'];
+                                $source_pres = $at_pres ? ['calendrier' => 'calendrier de la classe', 'parcours' => 'parcours de la classe', 'plateforme' => 'travail des élèves'][$at_pres['source']] : '';
+                                $libelle_pres = $at_pres ? $at_pres['titre'] : ($fi['doc'] ? preg_replace('/\.fstudio$/i', '', $fi['doc']) : 'choisir');
+                                if ($fi['doc']):
+                                    $doc_pres = preg_replace('/\.fstudio$/i', '', $fi['doc']);
+                                    $po = $fi['position'];
+                                    $ou = $po ? $po['feuille'] . ($po['total'] ? ', étape ' . $po['etape'] . ' / ' . $po['total'] : ($po['etape'] ? ', étape ' . $po['etape'] : '')) : '';
+                                    $href_pres = 'appli.php/fichestudio/#presenter=' . rawurlencode($fi['fichier']) . '&classe=' . rawurlencode($fi['cible'])
+                                        . '&lancer=correction&seance=' . rawurlencode($seance_pres);
+                                    $titre_pres = 'Correction papier (' . $moment . ')' . ($at_pres ? ' · atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . ')' : '')
+                                        . ' · FicheStudio : ' . $doc_pres . ($fi['devine'] ? ' (trouvé par son nom : ✎ pour confirmer ou changer)' : '')
+                                        . ($ou !== '' ? ' · reprise à ' . $ou : ' · depuis le début')
+                                        . ($fi['present'] ? '' : ' — ⚠ document pas encore rangé sur la Centrale (☁ Enregistrer dans FicheStudio)') . ' · « Feuille d’appel » ramène ici';
+                                else:
+                                    $href_pres = 'appli.php/fichestudio/#classe=' . rawurlencode($fi['cible']) . '&seance=' . rawurlencode($seance_pres);
+                                    $titre_pres = ($at_pres ? 'Atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . '), sans version papier associée : ✎ pour choisir son document FicheStudio. '
+                                        : 'Aucun atelier courant pour cette classe. ') . 'Le bouton ouvre FicheStudio avec la classe choisie (' . $moment . ').';
+                                endif; ?>
+                                <div class="dash-presentation-groupe" id="dash-correction">
+                                    <a class="dash-widget dash-presentation<?= $fi['doc'] ? '' : ' sans-fiche' ?>" href="<?= h($href_pres) ?>" title="<?= h($titre_pres) ?>"><?= dash_icone('presentation') ?>
+                                        <span>Correction <?= $pastille_pres ?> <small><?= h(mb_strimwidth($libelle_pres, 0, 30, '…')) ?></small><?= $fi['doc'] ? '' : ' <em>sans fiche</em>' ?></span></a>
+                                    <?php /* toujours là (caché sans atelier courant) : le choix d'une autre classe peut l'afficher */ ?>
+                                        <details class="dash-associer"<?= $at_pres ? '' : ' hidden' ?>>
+                                            <summary class="dash-widget" title="Version papier de « <?= h($at_pres['titre'] ?? '') ?> » : choisir le document FicheStudio" aria-label="Choisir la version papier">✎</summary>
+                                            <form method="post" class="dash-associer-form">
+                                                <?= csrf() ?>
+                                                <input type="hidden" name="action" value="associer_fiche_atelier">
+                                                <input type="hidden" name="cle" value="<?= h($at_pres['cle'] ?? '') ?>">
+                                                <p><strong><?= h($at_pres['titre'] ?? '') ?></strong><br><span class="discret">atelier courant (<?= h($source_pres) ?>) · version papier :</span></p>
+                                                <select name="doc">
+                                                    <option value="">— aucune —</option>
+                                                    <?php foreach ($fi['documents'] as $d): ?>
+                                                        <option value="<?= h($d) ?>" <?= $fi['doc'] && nom_document_fichestudio((string) $fi['doc']) === $d ? 'selected' : '' ?>><?= h($d) ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                                <?php if (!$fi['documents']): ?><p class="discret">Aucun document FicheStudio sur ce serveur pour l’instant : envoyez-les ci-dessous.</p><?php endif; ?>
+                                                <button class="petit">Associer</button>
+                                                <div class="dash-envoyer-fiches">
+                                                    <label class="btn petit secondaire">Envoyer des fiches (.fstudio)…
+                                                        <input type="file" id="envoi-fiches" accept=".fstudio,application/json" multiple hidden></label>
+                                                    <p class="discret" id="envoi-fiches-etat">Depuis cet ordinateur (par exemple le dossier <code>data/fichestudio</code> de la Centrale locale) :
+                                                        elles sont rangées sur ce serveur, comme « ☁ Enregistrer » dans FicheStudio. Une fiche du même nom est remplacée.</p>
+                                                </div>
+                                            </form>
+                                            <script>
+                                            /* Envoi de fiches FicheStudio vers ce serveur (api/fichestudio.php?document=…, session enseignant), puis rechargement. */
+                                            (function () {
+                                                var champ = document.getElementById('envoi-fiches'), etat = document.getElementById('envoi-fiches-etat');
+                                                if (!champ) return;
+                                                champ.addEventListener('change', async function () {
+                                                    var fichiers = Array.prototype.slice.call(champ.files || []), ok = 0, erreurs = [];
+                                                    for (var i = 0; i < fichiers.length; i++) {
+                                                        var f = fichiers[i], nom = f.name.replace(/\.fstudio$/i, '');
+                                                        etat.textContent = 'Envoi ' + (i + 1) + ' / ' + fichiers.length + ' : ' + nom + '…';
+                                                        try {
+                                                            var texte = await f.text();
+                                                            if (!/"format"\s*:\s*"fichestudio"/.test(texte.slice(0, 2000))) throw new Error('pas un document FicheStudio');
+                                                            var r = await fetch('../api/fichestudio.php?document=' + encodeURIComponent(nom), { method: 'POST', credentials: 'same-origin',
+                                                                headers: { 'Content-Type': 'application/json' }, body: texte });
+                                                            var j = await r.json().catch(function () { return {}; });
+                                                            if (!r.ok || j.ok === false) throw new Error(j.erreur || ('erreur ' + r.status));
+                                                            ok++;
+                                                        } catch (e) { erreurs.push(nom + ' : ' + e.message); }
+                                                    }
+                                                    etat.textContent = ok + ' fiche' + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : '') + (erreurs.length ? ' · non envoyées : ' + erreurs.join(' ; ') : '') + '.';
+                                                    if (ok && !erreurs.length) setTimeout(function () { location.reload(); }, 900);
+                                                });
+                                            })();
+                                            </script>
+                                        </details>
+                                </div>
+                            <?php endif; ?>
+                            <?php /* Outil réservé à l'enseignant : copie hors racine web, servie par admin/appli.php à la session enseignant */ ?>
+                            <a class="dash-widget" href="appli.php/fichestudio/" target="_blank" rel="noopener" title="Ouvre FicheStudio : mise en page des fiches d’atelier, compatible Affinity (réservé à l’enseignant connecté)"><?= dash_icone('fiche') ?><span>FicheStudio</span></a>
+                        </div>
+                        <div class="dz dz-centre-bas">
+                        </div>
                     </div>
                 </nav>
                 <div class="dash-panneau" id="dash-panneau" hidden>
@@ -1847,17 +1853,6 @@ function page_tableau_de_bord(): void
             var feuilleBouton = document.getElementById('feuille-bouton');
             if (feuilleBouton) feuilleBouton.addEventListener('click', function () { if (window.PlanSalle) PlanSalle.feuilleSeance(); });
 
-            /* Sur grand écran, la colonne de l'horloge se place juste sous le compte à rebours (dz-bas-centre), sans le recouvrir. */
-            var colonneHorloge = document.querySelector('.dz-haut-droite'), blocCompte = document.querySelector('.dz-bas-centre');
-            function placerHorloge() {
-                if (!colonneHorloge || !blocCompte) return;
-                if (!window.matchMedia('(min-width: 721px)').matches) { colonneHorloge.style.top = ''; return; }
-                var conteneur = colonneHorloge.parentNode.getBoundingClientRect();
-                colonneHorloge.style.top = (blocCompte.getBoundingClientRect().bottom - conteneur.top + 12) + 'px';
-            }
-            placerHorloge();
-            window.addEventListener('resize', placerHorloge);
-            window.addEventListener('load', placerHorloge);
 
             montrerPlan(planParDefaut());
 
