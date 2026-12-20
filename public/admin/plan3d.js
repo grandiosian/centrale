@@ -680,75 +680,88 @@ window.PlanSalle3D = (function () {
     return { tex: texture(cv, 1, 1), w: W * ECHELLE * 2, h: H * ECHELLE * 2 };
   }
   /*
-   * Les étiquettes d'îlot sont posées à plat au sol, HORS de la salle, devant le bord le plus proche de leur îlot (côté
-   * caméra : les murs de devant ne se voient pas) ; un trait de la couleur de l'îlot les relie à son tapis. Elles changent
-   * de bord quand on tourne la vue (placerIlots, à chaque rendu) et s'écartent pour ne pas se chevaucher.
+   * Les étiquettes d'îlot sont posées à plat au sol, HORS de la salle, à une place FIXE : devant le bord le plus proche de
+   * leur îlot, écartées pour ne pas se chevaucher (calculé une fois, dans ilots3d). Quand on pivote, elles ne changent pas
+   * de place : elles tournent seulement sur elles-mêmes, en douceur, pour rester lisibles (placerIlots). Elles restent
+   * visibles derrière un mur du fond (pas de test de profondeur). Un trait de la couleur de l'îlot les relie à son tapis.
    */
-  var ECART_ILOT = 0.35;   // du bord de la salle au bord de l'étiquette
+  var ECART_ILOT = 0.3;   // du bord de la salle au bord de l'étiquette
   function ilots3d(scene, st, plan) {
-    st.pickIlots = []; st.etiquettesIlots = [];
+    st.pickIlots = []; st.etiquettesIlots = []; st.boiteIlots = null;
+    var L = plan.L, H = plan.H;
+    var bords = [
+      { nx: 0, nz: 1, long: L, pos: function (t) { return [t, H]; }, dist: function (b) { return H - b.y2; }, t: function (b) { return (b.x1 + b.x2) / 2; } },
+      { nx: 0, nz: -1, long: L, pos: function (t) { return [t, 0]; }, dist: function (b) { return b.y1; }, t: function (b) { return (b.x1 + b.x2) / 2; } },
+      { nx: 1, nz: 0, long: H, pos: function (t) { return [L, t]; }, dist: function (b) { return L - b.x2; }, t: function (b) { return (b.y1 + b.y2) / 2; } },
+      { nx: -1, nz: 0, long: H, pos: function (t) { return [0, t]; }, dist: function (b) { return b.x1; }, t: function (b) { return (b.y1 + b.y2) / 2; } },
+    ];
+    bords.forEach(function (b) { b.items = []; });
     (plan.ilots || []).forEach(function (il) {
       var m = 0.22, w = il.x2 - il.x1 + 2 * m, d = il.y2 - il.y1 + 2 * m;
       var tapis = surface(scene, (il.x1 + il.x2) / 2, (il.y1 + il.y2) / 2, w, d,
         new THREE.MeshBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }), 0.008);
       tapis.receiveShadow = false;
-      var c = carteIlot(il, st.opts.quand), k = 1.7;   // à plat, vue de biais : plus grande que debout pour rester lisible
+      var c = carteIlot(il, st.opts.quand), k = 0.95;
       var groupe = new THREE.Group();
       var plaque = new THREE.Mesh(new THREE.PlaneGeometry(c.w * k, c.h * k),
-        new THREE.MeshBasicMaterial({ map: c.tex, transparent: true, depthWrite: false, toneMapped: false }));
+        new THREE.MeshBasicMaterial({ map: c.tex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
       plaque.rotation.x = -Math.PI / 2;
       plaque.renderOrder = 4;
       plaque.userData.ilot = il.n;
       groupe.add(plaque);
       groupe.position.y = 0.02;
       scene.add(groupe);
-      var trait = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      var trait = new THREE.Line(new THREE.BufferGeometry(),
         new THREE.LineBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.45, toneMapped: false }));
       trait.renderOrder = 3;
       scene.add(trait);
       st.pickIlots.push(plaque);
-      st.etiquettesIlots.push({ il: il, groupe: groupe, plaque: plaque, trait: trait, tapis: tapis, w: c.w * k, h: c.h * k });
+      // r : rayon de l'étiquette (demi-diagonale) : quelle que soit sa rotation, elle tient dans ce cercle
+      var e = { il: il, groupe: groupe, plaque: plaque, trait: trait, tapis: tapis, r: Math.hypot(c.w * k, c.h * k) / 2 };
+      st.etiquettesIlots.push(e);
+      var bord = null;
+      bords.forEach(function (b) { if (!bord || b.dist(il) < bord.dist(il)) bord = b; });
+      bord.items.push({ e: e, t: bord.t(il) });
     });
+    var bx1 = 0, bz1 = 0, bx2 = L, bz2 = H;
+    bords.forEach(function (b) {
+      var items = b.items.sort(function (x, y) { return x.t - y.t; }), gap = 0.12;
+      for (var i = 1; i < items.length; i++) {   // écarter les voisines
+        var min = items[i - 1].t + items[i - 1].e.r + items[i].e.r + gap;
+        if (items[i].t < min) items[i].t = min;
+      }
+      if (items.length) {   // recentrer si le groupe dépasse le bord (un peu au-delà des coins, c'est permis)
+        var debut = items[0].t - items[0].e.r, fin = items[items.length - 1].t + items[items.length - 1].e.r;
+        var dep = fin > b.long + 0.8 ? fin - b.long - 0.8 : 0;
+        dep = Math.min(dep, debut + 0.8);
+        if (dep > 0) items.forEach(function (x) { x.t -= dep; });
+      }
+      items.forEach(function (x) {
+        var e = x.e, p = b.pos(x.t), d = ECART_ILOT + e.r;
+        e.nx = b.nx; e.nz = b.nz;   // bord de l'étiquette : estompée quand il passe derrière un mur
+        e.groupe.position.x = p[0] + b.nx * d;
+        e.groupe.position.z = p[1] + b.nz * d;
+        bx1 = Math.min(bx1, e.groupe.position.x - e.r); bx2 = Math.max(bx2, e.groupe.position.x + e.r);
+        bz1 = Math.min(bz1, e.groupe.position.z - e.r); bz2 = Math.max(bz2, e.groupe.position.z + e.r);
+        var il = e.il, ax = p[0] + b.nx * ECART_ILOT, az = p[1] + b.nz * ECART_ILOT;
+        var cx = Math.min(Math.max(ax, il.x1 - 0.22), il.x2 + 0.22), cz = Math.min(Math.max(az, il.y1 - 0.22), il.y2 + 0.22);
+        e.trait.geometry.setFromPoints([new THREE.Vector3(ax, 0.015, az), new THREE.Vector3(cx, 0.015, cz)]);
+      });
+    });
+    if (st.etiquettesIlots.length) st.boiteIlots = { x1: bx1, z1: bz1, x2: bx2, z2: bz2 };   // cadrage de la vue
   }
 
-  /** Place les étiquettes d'îlot devant les bords de la salle tournés vers la caméra (appelé à chaque rendu). */
+  /** Les étiquettes d'îlot tournent sur elles-mêmes avec la vue (le haut du texte à l'opposé de la caméra) : sans saut. */
   function placerIlots(st) {
     var liste = st.etiquettesIlots;
     if (!liste || !liste.length) return;
-    var L = st.plan.L, H = st.plan.H, cam = st.camera.position;
-    var vers = new THREE.Vector2(cam.x - L / 2, cam.z - H / 2);
-    // les quatre bords : normale vers l'extérieur ; seuls ceux tournés vers la caméra servent
-    var bords = [
-      { nx: 0, nz: 1, long: L, pos: function (t) { return [t, H]; }, t: function (x) { return x; }, dist: function (b) { return H - b.y2; } },
-      { nx: 0, nz: -1, long: L, pos: function (t) { return [t, 0]; }, t: function (x) { return x; }, dist: function (b) { return b.y1; } },
-      { nx: 1, nz: 0, long: H, pos: function (t) { return [L, t]; }, t: function (x, z) { return z; }, dist: function (b) { return L - b.x2; } },
-      { nx: -1, nz: 0, long: H, pos: function (t) { return [0, t]; }, t: function (x, z) { return z; }, dist: function (b) { return b.x1; } },
-    ].filter(function (b) { return b.nx * vers.x + b.nz * vers.y > 0.05 * vers.length(); });
-    bords.forEach(function (b) { b.items = []; });
+    var cam = st.camera.position, L = st.plan.L, H = st.plan.H, vx = cam.x - L / 2, vz = cam.z - H / 2, angle = Math.atan2(vx, vz);
+    var n = Math.hypot(vx, vz) || 1;
     liste.forEach(function (e) {
-      var il = e.il, cx = (il.x1 + il.x2) / 2, cz = (il.y1 + il.y2) / 2, meilleur = null;
-      bords.forEach(function (b) { if (!meilleur || b.dist(il) < meilleur.dist(il)) meilleur = b; });
-      meilleur.items.push({ e: e, t: meilleur.t(cx, cz) });
-    });
-    bords.forEach(function (b) {
-      var items = b.items.sort(function (x, y) { return x.t - y.t; });
-      // écarter les étiquettes voisines (largeur le long du bord), puis recentrer le groupe s'il déborde
-      for (var i = 1; i < items.length; i++) {
-        var min = items[i - 1].t + (items[i - 1].e.w + items[i].e.w) / 2 + 0.25;
-        if (items[i].t < min) items[i].t = min;
-      }
-      var dep = items.length ? items[items.length - 1].t + items[items.length - 1].e.w / 2 - (b.long + 1.5) : 0;
-      if (dep > 0) items.forEach(function (x) { x.t -= dep; });
-      items.forEach(function (x) {
-        var e = x.e, p = b.pos(x.t), d = ECART_ILOT + e.h / 2;
-        e.groupe.position.x = p[0] + b.nx * d;
-        e.groupe.position.z = p[1] + b.nz * d;
-        e.groupe.rotation.y = Math.atan2(b.nx, b.nz);   // le haut du texte vers l'intérieur de la salle : il se lit droit
-        // trait : du bord de l'étiquette côté salle jusqu'au tapis de l'îlot
-        var il = e.il, ax = p[0] + b.nx * ECART_ILOT, az = p[1] + b.nz * ECART_ILOT;
-        var bx = Math.min(Math.max(ax, il.x1 - 0.22), il.x2 + 0.22), bz = Math.min(Math.max(az, il.y1 - 0.22), il.y2 + 0.22);
-        e.trait.geometry.setFromPoints([new THREE.Vector3(ax, 0.015, az), new THREE.Vector3(bx, 0.015, bz)]);
-      });
+      e.groupe.rotation.y = angle;
+      // bord tourné vers la caméra : pleine ; derrière un mur du fond : estompée, en douceur pendant la rotation
+      var face = (e.nx * vx + e.nz * vz) / n;
+      e.plaque.material.opacity = 0.45 + 0.55 * Math.min(1, Math.max(0, (face + 0.25) / 0.5));
     });
   }
 
@@ -1346,9 +1359,8 @@ window.PlanSalle3D = (function () {
     // la salle, murs compris, est centrée dans la vue ; le cadre s'élargit s'il faut la voir en entier (écran étroit)
     st.camera.updateMatrixWorld(true);
     var min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
-    // étiquettes d'îlot posées au sol devant les bords tournés vers la caméra : la vue leur laisse la place de ces côtés-là
-    var mg = plan.ilots && plan.ilots.length ? 2.2 : 0, sx = Math.sin(az), sz = Math.cos(az);
-    var xs = [sx < -0.05 ? -mg : 0, sx > 0.05 ? L + mg : L], zs = [sz < -0.05 ? -mg : 0, sz > 0.05 ? H + mg : H];
+    // la vue garde aussi les étiquettes d'îlot posées au sol autour de la salle (st.boiteIlots, calculée par ilots3d)
+    var bi = st.boiteIlots, xs = bi ? [bi.x1, bi.x2] : [0, L], zs = bi ? [bi.z1, bi.z2] : [0, H];
     xs.forEach(function (x) { [0, MURS].forEach(function (y) { zs.forEach(function (z) {
       var p = new THREE.Vector3(x, y, z).applyMatrix4(st.camera.matrixWorldInverse);
       min.x = Math.min(min.x, p.x); max.x = Math.max(max.x, p.x);
