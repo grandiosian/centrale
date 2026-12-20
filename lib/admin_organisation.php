@@ -364,7 +364,7 @@ function action_organisation(string $action): bool
                 }
             }
             unset($o);
-            // Îlots peints sur le plan de classe (0 = calcul automatique)
+            // Îlots peints sur le plan de classe (0 = calcul automatique, -1 = hors îlot)
             $peints = json_decode((string) ($p['ilots'] ?? '[]'), true);
             foreach (is_array($peints) ? $peints : [] as $d) {
                 if (!is_array($d) || !isset($d['id'])) {
@@ -373,7 +373,7 @@ function action_organisation(string $action): bool
                 foreach ($plan['objets'] as &$o) {
                     if ($o['id'] === (string) $d['id'] && in_array($o['type'], TYPES_ILOTS, true)) {
                         $n = (int) ($d['ilot'] ?? 0);
-                        if ($n >= 1) {
+                        if ($n >= 1 || $n === -1) {
                             $o['ilot'] = min(ILOT_MAX, $n);
                         } else {
                             unset($o['ilot']);

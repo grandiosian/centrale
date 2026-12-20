@@ -400,8 +400,8 @@ function plan_propre(string $json): ?array
             'r'     => in_array((int) ($o['r'] ?? 0), [0, 90, 180, 270], true) ? (int) $o['r'] : 0,
             'label' => mb_substr(trim((string) ($o['label'] ?? '')), 0, 20),
         ];
-        // Îlot choisi à la main (tables, paillasses, places) ; sans lui, l'îlot est calculé (ilots_du_plan)
-        if (in_array($o['type'], TYPES_ILOTS, true) && (int) ($o['ilot'] ?? 0) >= 1) {
+        // Îlot choisi à la main (tables, paillasses, places ; -1 = hors îlot) ; sans lui, l'îlot est calculé (ilots_du_plan)
+        if (in_array($o['type'], TYPES_ILOTS, true) && ((int) ($o['ilot'] ?? 0) >= 1 || (int) ($o['ilot'] ?? 0) === -1)) {
             $objets[array_key_last($objets)]['ilot'] = min(ILOT_MAX, (int) $o['ilot']);
         }
     }
