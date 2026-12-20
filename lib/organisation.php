@@ -366,6 +366,8 @@ function lire_grille(string $texte): array
 /* ---------- Plans de salle ---------- */
 
 const TYPES_PLAN = ['table', 'poste', 'place', 'tableau', 'bureau', 'porte', 'fenetre', 'armoire', 'paillasse'];
+const TYPES_ILOTS = ['table', 'paillasse', 'place'];   // objets qui peuvent recevoir un numéro d'îlot
+const ILOT_MAX = 40;
 const TYPES_PLACES = ['place'];   // seules les places élèves comptent (un ordinateur est un équipement)
 
 /** Nettoie un plan envoyé par l'éditeur. */
@@ -398,6 +400,10 @@ function plan_propre(string $json): ?array
             'r'     => in_array((int) ($o['r'] ?? 0), [0, 90, 180, 270], true) ? (int) $o['r'] : 0,
             'label' => mb_substr(trim((string) ($o['label'] ?? '')), 0, 20),
         ];
+        // Îlot choisi à la main (tables, paillasses, places) ; sans lui, l'îlot est calculé (ilots_du_plan)
+        if (in_array($o['type'], TYPES_ILOTS, true) && (int) ($o['ilot'] ?? 0) >= 1) {
+            $objets[array_key_last($objets)]['ilot'] = min(ILOT_MAX, (int) $o['ilot']);
+        }
     }
     $vue = is_array($p['vue'] ?? null) ? $p['vue'] : [];
     return [

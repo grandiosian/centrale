@@ -225,18 +225,22 @@ function distance_rects(array $a, array $b): float
 /**
  * Îlots d'un plan de salle : les tables (et paillasses) qui se touchent forment un îlot ; chaque place d'élève va à
  * l'îlot de la table la plus proche (à moins d'un carreau). Les places loin de toute table (rangée d'ordinateurs…)
- * forment leurs propres îlots, par places voisines. Numérotés de haut en bas puis de gauche à droite.
+ * forment leurs propres îlots, par places voisines.
+ * Un numéro choisi à la main (champ « ilot » d'une place, d'une table ou d'une paillasse, peint sur le plan) l'emporte :
+ * place > sa table > les autres tables de l'îlot calculé. Les îlots restants gardent leur rang de haut en bas puis de
+ * gauche à droite (un rang déjà peint ailleurs : un numéro neuf). Même calcul que ilotsDuPlan (public/admin/plan.js) : les garder ensemble.
  * Renvoie [identifiant de place => numéro d'îlot (1, 2…)].
  */
 function ilots_du_plan(array $plan): array
 {
-    $tables = [];
-    $places = [];
+    $tables = [];   // [rect, îlot manuel]
+    $places = [];   // id => [rect, îlot manuel]
     foreach ($plan['objets'] ?? [] as $o) {
+        $manuel = max(0, (int) ($o['ilot'] ?? 0));
         if (in_array($o['type'] ?? '', ['table', 'paillasse'], true)) {
-            $tables[] = rect_objet_plan($o);
+            $tables[] = [rect_objet_plan($o), $manuel];
         } elseif (($o['type'] ?? '') === 'place' && isset($o['id'])) {
-            $places[(string) $o['id']] = rect_objet_plan($o);
+            $places[(string) $o['id']] = [rect_objet_plan($o), $manuel];
         }
     }
     // Regroupement (union-find) : d'abord les tables entre elles…
@@ -252,25 +256,27 @@ function ilots_du_plan(array $plan): array
     }
     foreach ($tables as $i => $a) {
         foreach ($tables as $j => $b) {
-            if ($j > $i && distance_rects($a, $b) <= 0.15) {
+            if ($j > $i && distance_rects($a[0], $b[0]) <= 0.15) {
                 $unir('t' . $i, 't' . $j);
             }
         }
     }
     // … puis chaque place à sa table la plus proche, ou aux places voisines si aucune table n'est près d'elle
     $seules = [];
-    foreach ($places as $id => $r) {
+    $table_de = [];
+    foreach ($places as $id => [$r]) {
         $parent['p' . $id] = 'p' . $id;
         $meilleure = null;
         $dmin = 1.0;
         foreach ($tables as $i => $t) {
-            $d = distance_rects($r, $t);
+            $d = distance_rects($r, $t[0]);
             if ($d <= $dmin) {
                 [$dmin, $meilleure] = [$d, $i];
             }
         }
         if ($meilleure !== null) {
             $unir('p' . $id, 't' . $meilleure);
+            $table_de[$id] = $meilleure;
         } else {
             $seules[$id] = $r;
         }
@@ -282,32 +288,71 @@ function ilots_du_plan(array $plan): array
             }
         }
     }
-    // Numérotation : centre de chaque îlot (places seulement), de haut en bas puis de gauche à droite
+    // Numéros choisis à la main : la place, sinon sa table, sinon le plus petit numéro des tables de son îlot
+    $force = [];   // racine => numéro
+    foreach ($tables as $i => $t) {
+        if ($t[1]) {
+            $k = $racine('t' . $i);
+            $force[$k] = isset($force[$k]) ? min($force[$k], $t[1]) : $t[1];
+        }
+    }
+    $res = [];
+    foreach ($places as $id => [$r, $manuel]) {
+        $n = $manuel ?: (isset($table_de[$id]) ? $tables[$table_de[$id]][1] : 0) ?: ($force[$racine('p' . $id)] ?? 0);
+        if ($n) {
+            $res[(string) $id] = $n;
+        }
+    }
+    // Les autres gardent leur rang (centre de chaque îlot, toutes ses places comptent : de haut en bas puis de gauche à
+    // droite), pour que peindre un îlot ne renumérote pas les voisins. Rang déjà peint ailleurs : un numéro neuf, après tous.
     $centres = [];
-    foreach ($places as $id => $r) {
+    $restants = [];
+    foreach ($places as $id => [$r]) {
         $k = $racine('p' . $id);
         $centres[$k][] = [$r['x'] + $r['w'] / 2, $r['y'] + $r['h'] / 2];
+        if (!isset($res[(string) $id])) {
+            $restants[$k] = true;
+        }
     }
     $ordre = [];
     foreach ($centres as $k => $pts) {
         $ordre[$k] = [round(array_sum(array_column($pts, 1)) / count($pts)), array_sum(array_column($pts, 0)) / count($pts)];
     }
     uasort($ordre, fn($a, $b) => $a <=> $b);
-    $numeros = array_flip(array_keys($ordre));
-    $res = [];
-    foreach ($places as $id => $r) {
-        $res[(string) $id] = $numeros[$racine('p' . $id)] + 1;
+    $pris = array_flip($res);
+    $neuf = max([count($ordre), ...array_keys($pris)]);
+    $numeros = [];
+    $rang = 0;
+    foreach (array_keys($ordre) as $k) {
+        $rang++;
+        if (!isset($restants[$k])) {
+            continue;
+        }
+        $dedans = false;
+        foreach ($res as $id => $n) {
+            $dedans = $dedans || ($n === $rang && $racine('p' . $id) === $k);
+        }
+        $numeros[$k] = isset($pris[$rang]) && !$dedans ? ++$neuf : $rang;
+    }
+    foreach ($places as $id => $x) {
+        $res[(string) $id] ??= $numeros[$racine('p' . $id)];
     }
     return $res;
 }
 
 /**
- * Îlots où sont assis les élèves d'une classe, d'après ses plans enregistrés : le plan de chaque groupe si la classe est
- * en groupes (et que ces plans existent), sinon celui de la classe entière ; pour chacun, la salle où il y a le plus
- * d'élèves placés. Renvoie [ ['groupe' => nom ou '', 'salle' => nom, 'ilot' => n, 'eleves' => [ids]] … ] et les élèves
- * actifs non placés.
+ * Îlots où sont assis les élèves d'une classe, d'après ses plans enregistrés (pour chaque plan, la salle où il y a le
+ * plus d'élèves placés).
+ * - $par_groupe et classe en groupes (GR1, GR2…) : les équipes ne mélangent jamais deux groupes. Chaque groupe prend
+ *   son propre plan s'il existe, sinon le plan de la classe entière réduit à ses élèves (un îlot où sont assis des
+ *   élèves de GR1 et de GR2 donne deux équipes, « GR1 · Îlot 3 » et « GR2 · Îlot 3 ») ; les élèves sans groupe suivent
+ *   le plan de la classe entière.
+ * - Sinon : le plan de la classe entière (à défaut, ceux des groupes).
+ * Renvoie ['ilots' => [ ['groupe' => nom ou '', 'salle' => nom, 'ilot' => n, 'eleves' => [ids]] … ],
+ *          'non_places' => [ids des élèves actifs sur aucun îlot], 'sources' => ['GR1' => 'plan du groupe'|'plan de la classe'…],
+ *          'liens' => ['GR1 · B002' => lien du plan de classe, îlots montrés …]].
  */
-function ilots_classe(int $classe_id): array
+function ilots_classe(int $classe_id, bool $par_groupe = true): array
 {
     $pdo = db();
     $st = $pdo->prepare('SELECT groupe_id, salle_id, COUNT(*) AS nb FROM placements WHERE classe_id = ? GROUP BY groupe_id, salle_id ORDER BY nb DESC');
@@ -317,36 +362,71 @@ function ilots_classe(int $classe_id): array
         $plans[(int) $r['groupe_id']] ??= (int) $r['salle_id'];
     }
     $noms_groupes = array_column(groupes_de($classe_id), 'nom', 'id');
-    $par_groupe = array_intersect_key($plans, $noms_groupes);
-    $a_lire = $par_groupe ?: (isset($plans[0]) ? [0 => $plans[0]] : []);
-    ksort($a_lire);
-    $actifs = $pdo->prepare('SELECT id FROM eleves WHERE classe_id = ? AND actif = 1');
-    $actifs->execute([$classe_id]);
-    $restants = array_flip(array_map('intval', $actifs->fetchAll(PDO::FETCH_COLUMN)));
+    $st = $pdo->prepare('SELECT id, groupe_id FROM eleves WHERE classe_id = ? AND actif = 1');
+    $st->execute([$classe_id]);
+    $groupe_de = [];   // élève => groupe (0 = aucun)
+    foreach ($st->fetchAll() as $e) {
+        $groupe_de[(int) $e['id']] = isset($noms_groupes[(int) $e['groupe_id']]) ? (int) $e['groupe_id'] : 0;
+    }
+    $restants = $groupe_de;
+
+    // Lectures à faire : [plan (groupe_id du placement), salle, groupe de l'équipe (0 = sans), filtre sur le groupe des élèves ?]
+    $lectures = [];
+    $sources = [];
+    if ($par_groupe && $noms_groupes) {
+        foreach ($noms_groupes as $gid => $nom) {
+            if (isset($plans[$gid])) {
+                $lectures[] = [$gid, $plans[$gid], $gid, false];
+                $sources[$nom] = 'plan du groupe';
+            } elseif (isset($plans[0])) {
+                $lectures[] = [0, $plans[0], $gid, true];
+                $sources[$nom] = 'plan de la classe entière';
+            }
+        }
+        if (isset($plans[0]) && in_array(0, $groupe_de, true)) {
+            $lectures[] = [0, $plans[0], 0, true];   // élèves sans groupe
+        }
+    } elseif (isset($plans[0])) {
+        $lectures[] = [0, $plans[0], 0, false];
+    } else {
+        foreach (array_intersect_key($plans, $noms_groupes) as $gid => $sid) {
+            $lectures[] = [$gid, $sid, $gid, false];
+            $sources[$noms_groupes[$gid]] = 'plan du groupe';
+        }
+    }
+
     $res = [];
-    foreach ($a_lire as $gid => $sid) {
-        $ss = $pdo->prepare('SELECT * FROM salles WHERE id = ?');
-        $ss->execute([$sid]);
-        if (!($salle = $ss->fetch())) {
+    $salles = [];
+    $liens = [];   // plans lus : libellé => lien vers le plan de classe, îlots montrés
+    foreach ($lectures as [$plan_gid, $sid, $gid, $filtrer]) {
+        if (!isset($salles[$sid])) {
+            $ss = $pdo->prepare('SELECT * FROM salles WHERE id = ?');
+            $ss->execute([$sid]);
+            $salle = $ss->fetch();
+            $salles[$sid] = $salle ? ['nom' => (string) $salle['nom'], 'ilots' => ilots_du_plan(plan_de($salle))] : null;
+        }
+        if (!$salles[$sid]) {
             continue;
         }
-        $num = ilots_du_plan(plan_de($salle));
+        $num = $salles[$sid]['ilots'];
+        $liens[($plan_gid ? $noms_groupes[$plan_gid] . ' · ' : '') . $salles[$sid]['nom']] = './?p=placement&classe=' . $classe_id . '&salle=' . $sid
+            . ($plan_gid ? '&groupe=' . $plan_gid : '') . '&ilots=1';
         $sp = $pdo->prepare('SELECT place, eleve_id FROM placements WHERE classe_id = ? AND groupe_id = ? AND salle_id = ?');
-        $sp->execute([$classe_id, $gid, $sid]);
+        $sp->execute([$classe_id, $plan_gid, $sid]);
         $paquets = [];
         foreach ($sp->fetchAll() as $p) {
             $e = (int) $p['eleve_id'];
-            if (isset($num[(string) $p['place']], $restants[$e])) {
+            if (isset($num[(string) $p['place']], $restants[$e]) && (!$filtrer || $groupe_de[$e] === $gid)) {
                 $paquets[$num[(string) $p['place']]][] = $e;
                 unset($restants[$e]);
             }
         }
         ksort($paquets);
         foreach ($paquets as $n => $ids) {
-            $res[] = ['groupe' => $gid ? (string) $noms_groupes[$gid] : '', 'salle' => (string) $salle['nom'], 'ilot' => $n, 'eleves' => $ids];
+            $res[] = ['groupe' => $gid ? (string) $noms_groupes[$gid] : '', 'salle' => $salles[$sid]['nom'], 'ilot' => $n, 'eleves' => $ids];
         }
     }
-    return ['ilots' => $res, 'non_places' => array_keys($restants)];
+    return ['ilots' => $res, 'non_places' => array_keys($restants), 'sources' => $sources, 'liens' => $liens];
 }
 
 function action_equipes(string $action): never
@@ -403,7 +483,7 @@ function action_equipes(string $action): never
 
         case 'equipes_ilots':
             // Une équipe par îlot du plan de classe (par groupe si la classe a des plans par groupe)
-            $lus = ilots_classe($classe_id);
+            $lus = ilots_classe($classe_id, !empty($_POST['par_groupe']));
             if (!$lus['ilots']) {
                 flash('Aucun élève n’est placé sur un plan de classe : placez d’abord les élèves (Plan de classe), puis recommencez.', 'err');
                 break;
@@ -423,7 +503,10 @@ function action_equipes(string $action): never
             }
             $pdo->commit();
             $np = count($lus['non_places']);
-            flash(count($lus['ilots']) . ' équipes formées d’après les îlots du plan de classe.'
+            $seuls = count(array_filter($lus['ilots'], fn($il) => count($il['eleves']) === 1));
+            flash(count($lus['ilots']) . ' équipes formées d’après les îlots du plan de classe'
+                . ($lus['sources'] ? ', sans mélanger les groupes (' . implode(', ', array_map(fn($g, $src) => "$g : $src", array_keys($lus['sources']), $lus['sources'])) . ')' : '') . '.'
+                . ($seuls ? " $seuls équipe" . ($seuls > 1 ? 's' : '') . ' d’un seul élève (îlot partagé entre groupes ou presque vide) : à regrouper si besoin.' : '')
                 . ($np ? " $np élève" . ($np > 1 ? 's actifs ne sont' : ' actif n’est') . ' pas placé' . ($np > 1 ? 's' : '') . ' : choisissez leur équipe ci-dessous.' : '')
                 . texte_anciennes($gardees));
             break;
@@ -503,7 +586,7 @@ function section_equipes_classe(array $classe, array $eleves): void
     $groupes = groupes_de($id);
     $noms_groupes = array_column($groupes, 'nom', 'id');
     $sans = count(array_filter($eleves, fn($e) => $e['equipe_id'] === null && $e['actif']));
-    $ilots = ilots_classe($id);
+    $ilots = ilots_classe($id, true);
     $anciennes = equipes_anciennes_de($id);
     $avec_travail = count(array_filter($equipes, fn($q) => equipe_a_du_travail((int) $q['id'])));
     $prevenir = $avec_travail ? ' ' . $avec_travail . ' équipe' . ($avec_travail > 1 ? 's ont' : ' a') . ' déjà du travail dans un parcours : '
@@ -534,9 +617,13 @@ function section_equipes_classe(array $classe, array $eleves): void
                 <input type="hidden" name="classe_id" value="<?= $id ?>">
                 <?php if ($ilots['ilots']): ?>
                     <span>Plan de classe : <strong><?= count($ilots['ilots']) ?> îlot<?= count($ilots['ilots']) > 1 ? 's' : '' ?></strong>
-                        (<?= h(implode(', ', array_unique(array_map(fn($i) => ($i['groupe'] !== '' ? $i['groupe'] . ', ' : '') . $i['salle'], $ilots['ilots'])))) ?>)
+                        (<?= h(implode(', ', array_unique(array_map(fn($i) => ($i['groupe'] !== '' ? $i['groupe'] . ' · ' : '') . $i['salle'], $ilots['ilots'])))) ?>)
                         <?php if ($ilots['non_places']): ?><span class="discret">· <?= count($ilots['non_places']) ?> élève<?= count($ilots['non_places']) > 1 ? 's' : '' ?> pas placé<?= count($ilots['non_places']) > 1 ? 's' : '' ?></span><?php endif; ?></span>
+                    <?php if ($groupes): ?><label class="case" title="Une équipe ne mélange jamais deux groupes : chaque groupe prend son plan, sinon le plan de la classe entière réduit à ses élèves">
+                        <input type="checkbox" name="par_groupe" value="1" checked> Dans chaque groupe (<?= h(implode(', ', $noms_groupes)) ?>)</label><?php endif; ?>
                     <button class="<?= $equipes ? 'secondaire' : '' ?>">Une équipe par îlot</button>
+                    <span class="liens-ilots">Voir et modifier les îlots :
+                        <?php foreach ($ilots['liens'] as $libelle => $lien): ?><a href="<?= h($lien) ?>"><?= h($libelle) ?></a> <?php endforeach; ?></span>
                 <?php else: ?>
                     <span class="discret">Pas encore d’élèves placés sur un plan de classe : les équipes par îlot viendront du
                         <a href="<?= h(lien_placement_classe($id, 0)) ?>">plan de classe</a>.</span>

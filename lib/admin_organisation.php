@@ -364,6 +364,24 @@ function action_organisation(string $action): bool
                 }
             }
             unset($o);
+            // Îlots peints sur le plan de classe (0 = calcul automatique)
+            $peints = json_decode((string) ($p['ilots'] ?? '[]'), true);
+            foreach (is_array($peints) ? $peints : [] as $d) {
+                if (!is_array($d) || !isset($d['id'])) {
+                    continue;
+                }
+                foreach ($plan['objets'] as &$o) {
+                    if ($o['id'] === (string) $d['id'] && in_array($o['type'], TYPES_ILOTS, true)) {
+                        $n = (int) ($d['ilot'] ?? 0);
+                        if ($n >= 1) {
+                            $o['ilot'] = min(ILOT_MAX, $n);
+                        } else {
+                            unset($o['ilot']);
+                        }
+                    }
+                }
+                unset($o);
+            }
             // Places ajoutées : la première case libre (1 × 1, sans chevaucher un objet), en partant du bas de la salle
             $ajouter = max(0, min(3, (int) ($p['ajouter'] ?? 0)));
             $ajoutees = 0;
@@ -1176,6 +1194,13 @@ function page_salle(int $id): void
                             <option value="0">Aucun</option><option value="1">Un par place</option><option value="0.5">Un pour deux places</option></select></label>
                         <button type="button" class="secondaire petit" id="r-generer">Générer (remplace le plan)</button>
                     </details>
+                    <fieldset class="vue-salle ilots-salle">
+                        <legend>Îlots (travail en équipe)</legend>
+                        <label><input type="checkbox" id="montrer-ilots"> Montrer les îlots</label>
+                        <p class="aide">Les tables qui se touchent forment un îlot, avec les places à côté. Pour changer : cliquez sur une table
+                            ou une place, puis choisissez son îlot au-dessus du plan (« Automatique » revient au calcul).
+                            Les équipes « une par îlot » d’une classe suivent ces îlots.</p>
+                    </fieldset>
                     <fieldset class="vue-salle">
                         <legend>Affichage du plan</legend>
                         <label>Sol<select id="sol">
@@ -1194,6 +1219,7 @@ function page_salle(int $id): void
                         <strong id="outil-titre"></strong>
                         <span class="discret" id="outil-taille"></span>
                         <label>Étiquette<input id="outil-label" maxlength="20"></label>
+                        <label id="outil-ilot-champ" hidden>Îlot<select id="outil-ilot"></select></label>
                         <button type="button" class="petit secondaire" data-outil="rotation" title="Tourner (R)">⟳ Tourner</button>
                         <button type="button" class="petit secondaire" data-outil="largeur-" title="Plus étroit">↔−</button>
                         <button type="button" class="petit secondaire" data-outil="largeur+" title="Plus large">↔+</button>
