@@ -118,6 +118,11 @@ function action_suivi(string $action): bool
                         ->execute([$id, $proprio, $ordre, time()]);
                 }
             }
+            if (($_POST['reponse'] ?? '') === 'json') {   // fiche d'un îlot sur le plan de l'accueil
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => true, 'etats' => ($pj = parcours_par_id($id)) ? etats_dossier_json($pj, $proprio) : null]);
+                exit;
+            }
             if (($_POST['retour'] ?? '') === 'a_valider') {   // depuis la liste « À valider / À évaluer »
                 $n = $notees ? " ($notees compétence" . ($notees > 1 ? 's notées' : ' notée') . ')' : '';
                 flash(empty($_POST['noter_seulement']) ? "Étape validée$n : l’étape suivante est ouverte." : "Évaluation enregistrée$n.");

@@ -67,6 +67,84 @@ function dossiers_classe(array $parcours, int $classe_id): array
     return ['eleves' => $eleves, 'lignes' => $lignes];
 }
 
+/** États des étapes d'un dossier, en court pour le navigateur (fiche d'un îlot sur l'accueil). */
+function etats_compacts(array $etats, array $attentes): array
+{
+    return array_map(fn($e) => [
+        's' => $e['statut'], 'o' => (bool) $e['ouverte'], 'v' => $e['validee'] !== null, 't' => (string) $e['texte'],
+        'a' => isset($attentes[$e['ordre']]) ? ($attentes[$e['ordre']]['valider'] ? 'valider' : 'noter') : '',
+    ], $etats);
+}
+
+/** États à jour du dossier d'une équipe (« q5 ») ou d'un élève (« e12 ») pour un parcours, après une validation. */
+function etats_dossier_json(array $parcours, string $cle): array
+{
+    if (preg_match('/^q(\d+)$/', $cle, $m)) {
+        $st = db()->prepare('SELECT id FROM eleves WHERE equipe_id = ? AND actif = 1');
+        $st->execute([(int) $m[1]]);
+        $membres = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    } else {
+        $membres = [(int) substr($cle, 1)];
+    }
+    $etats = etapes_projet($parcours, ['cle' => $cle, 'membres' => $membres]);
+    return etats_compacts($etats, attentes_validation($parcours, $etats, fichiers_projet((int) $parcours['id'], $cle), $membres));
+}
+
+/**
+ * Parcours en équipe d'une classe, vus par îlot sur le plan de l'accueil : les équipes actuelles (membres, rôles) et, pour
+ * chaque parcours en équipe de la classe, l'état de chaque étape de chaque équipe. Le navigateur retrouve l'îlot d'une équipe
+ * par la place de ses membres (calcul de PlanSalle.ilots). Parcours ouverts au calendrier d'abord, puis datés, puis les autres.
+ * null si la classe n'a pas d'équipe ou pas de parcours en équipe.
+ */
+function parcours_ilots_classe(int $classe_id): ?array
+{
+    $equipes = equipes_de($classe_id);
+    $classe = classe_par_id($classe_id);
+    if (!$equipes || !$classe) {
+        return null;
+    }
+    $places = [];
+    foreach (progression_classe($classe_id) as $r) {
+        if ($r['app'] === APP_PARCOURS) {
+            $places[(string) $r['atelier']] = true;
+        }
+    }
+    $dispos = disponibilites_progression($classe_id)[APP_PARCOURS] ?? [];
+    $liste = array_values(array_filter(parcours_pour_classe((string) $classe['nom']), fn($p) => $p['mode'] === 'equipe' && $p['etapes']));
+    if (!$liste) {
+        return null;
+    }
+    $rang = function (array $p) use ($places, $dispos): int {
+        $id = (string) $p['id'];
+        return (($dispos[$id]['etat'] ?? '') === 'ouvert' ? 0 : (isset($places[$id]) ? 1 : 2));
+    };
+    usort($liste, fn($a, $b) => $rang($a) <=> $rang($b) ?: strcmp((string) $a['nom'], (string) $b['nom']));
+    $res = ['csrf' => $_SESSION['csrf'] ?? '', 'equipes' => [], 'parcours' => []];
+    $st = db()->prepare('SELECT id, role_equipe FROM eleves WHERE equipe_id = ? AND actif = 1');
+    foreach ($equipes as $q) {
+        $st->execute([(int) $q['id']]);
+        $res['equipes'][] = ['cle' => 'q' . $q['id'], 'nom' => (string) $q['nom'],
+            'membres' => array_map(fn($e) => ['id' => (int) $e['id'], 'role' => (string) $e['role_equipe']], $st->fetchAll())];
+    }
+    foreach (array_slice($liste, 0, 4) as $p) {
+        $d = dossiers_classe($p, $classe_id);
+        $etats = [];
+        foreach ($d['lignes'] as $l) {
+            if ($l['cle'][0] !== 'q' || !empty($l['ancienne'])) {
+                continue;
+            }
+            $etats[$l['cle']] = etats_compacts($l['etats'], $l['attentes']);
+            $etats[$l['cle'] . ':fichiers'] = count($l['fichiers']);
+        }
+        $res['parcours'][] = ['id' => (int) $p['id'], 'nom' => (string) $p['nom'], 'deblocage' => (string) $p['deblocage'],
+            'calendrier' => $rang($p) === 0 ? 'ouvert' : ($rang($p) === 1 ? 'date' : ''),
+            'etapes' => array_map(fn($e) => (string) ($e['titre'] ?: '') , $p['etapes']),
+            'dossiers' => './?p=projets&parcours=' . (int) $p['id'] . '&classe=' . $classe_id, 'etats' => $etats];
+    }
+    $res['roles'] = array_map(fn($r) => [$r[0], $r[1]], ROLES_EQUIPE);
+    return $res;
+}
+
 /**
  * Étapes terminées d'un dossier qui attendent l'enseignant :
  * - à valider (mode « après validation ») : ouverte, pas encore validée, pas la dernière ;

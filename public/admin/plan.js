@@ -616,14 +616,29 @@ window.PlanSalle = (function () {
         cartons: infos.cartonsPlace ? infos.cartonsPlace(o) : [],
       };
     });
+    // îlots (accueil) : boîte de chaque îlot dans le repère affiché ; options.infoIlot(n) donne l'étiquette (équipe, étape)
+    var blocsIlots = [];
+    if (options.ilots) {
+      var il = ilotsDuPlan(plan), boites = {};
+      plan.objets.forEach(function (o) {
+        var n = il.places[o.id] || il.tables[o.id];
+        if (!n) return;
+        var r = tr.rect(o.x, o.y, largeurVue(o), hauteurVue(o)), b = boites[n] || (boites[n] = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity });
+        b.x1 = Math.min(b.x1, r.x); b.y1 = Math.min(b.y1, r.y); b.x2 = Math.max(b.x2, r.x + r.w); b.y2 = Math.max(b.y2, r.y + r.h);
+      });
+      blocsIlots = Object.keys(boites).map(function (n) {
+        var info = options.infoIlot ? options.infoIlot(+n) || {} : {};
+        return Object.assign({ n: +n, couleur: couleurIlot(+n), texte: 'Îlot ' + n, sous: '', alerte: false }, boites[n], info);
+      });
+    }
     window.PlanSalle3D.rendre(conteneur, {
-      L: tr.L, H: tr.H, sol: plan.sol, angle: angleDe(plan), objets: items, palette: options.palette || 0, etiquette: options.etiquette || null,
+      L: tr.L, H: tr.H, sol: plan.sol, angle: angleDe(plan), objets: items, ilots: blocsIlots, palette: options.palette || 0, etiquette: options.etiquette || null,
       liens: infos.liens ? infos.liens() : [],   // liens entre élèves (à séparer, bonne dynamique)
       rectFrac: function (o, fx, fy, fw, fh) {
         var lw = largeurVue(o), lh = hauteurVue(o);
         return tr.rect(o.x + fx * lw, o.y + fy * lh, fw * lw, fh * lh);
       },
-    }, { surClic: infos.surClic || null, surGlisser: infos.surGlisser || null, peutGlisser: infos.peutGlisser || null, libelle: infos.libelle || null,
+    }, { surClic: infos.surClic || null, surIlot: options.surIlot || null, surGlisser: infos.surGlisser || null, peutGlisser: infos.peutGlisser || null, libelle: infos.libelle || null,
          surLacherAilleurs: infos.surLacherAilleurs || null, immediat: infos.immediat || null,
          eviter: function () {   // accueil : les widgets posés sur la vue (le titre de la classe se place là où ils ne le cachent pas)
            var vue = svg.closest('.dash-vue');
@@ -2529,12 +2544,166 @@ window.PlanSalle = (function () {
    * puis code de connexion (gardé sur cet ordinateur, masqué jusqu'à « Voir le code »).
    * Fermeture : × , clic à côté, Échap.
    */
+  /* ----------------------------------------------------------------------
+     Îlots sur le plan de l'accueil : équipe de chaque îlot (d'après la place de ses membres) et son avancement dans
+     le parcours en équipe (données parcours_ilots_classe, lib/admin_projets.php). Clic sur l'étiquette : fiche de l'îlot.
+     ---------------------------------------------------------------------- */
+  function ilotsVisibles() { return !document.documentElement.classList.contains('sans-ilots'); }
+
+  /** Équipe assise sur l'îlot n : celle qui y a le plus de membres (null s'il n'y a pas d'équipe). */
+  function equipeIlot(d, carte, n) {
+    var pi = d.parcours_ilots;
+    if (!pi || !pi.equipes) return null;
+    var il = ilotsDuPlan(d.plan), placeDe = {}, meilleure = null, max = 0;
+    Object.keys(carte).forEach(function (p) { placeDe[carte[p]] = p; });
+    pi.equipes.forEach(function (q) {
+      var nb = q.membres.filter(function (m) { return placeDe[m.id] && il.places[placeDe[m.id]] === n; }).length;
+      if (nb > max) { max = nb; meilleure = q; }
+    });
+    return meilleure;
+  }
+
+  /** Où en est l'équipe dans un parcours : étape en cours (première non terminée), étapes à valider. */
+  function avancementEquipe(p, q) {
+    var etats = (p && q && p.etats[q.cle]) || [];
+    var i = etats.findIndex(function (e) { return e.s !== 'termine'; });
+    return { etats: etats, courante: i, fini: etats.length > 0 && i < 0,
+             aValider: etats.filter(function (e) { return e.a === 'valider'; }).length,
+             aNoter: etats.filter(function (e) { return e.a === 'noter'; }).length };
+  }
+
+  function infoIlot(d, carte, n) {
+    var q = equipeIlot(d, carte, n), pi = d.parcours_ilots;
+    if (!q) return { texte: 'Îlot ' + n };
+    var p = pi.parcours[d._parcoursIlot || 0], a = avancementEquipe(p, q);
+    var sous = !p || !a.etats.length ? '' : a.fini ? 'Parcours terminé ✓' : 'Étape ' + (a.courante + 1) + '/' + a.etats.length;
+    if (a.aValider) sous += (sous ? ' · ' : '') + 'à valider';
+    return { texte: 'Îlot ' + n, sous: sous, alerte: a.aValider > 0 };
+  }
+
+  /** Fiche d'un îlot : son équipe (membres et rôles), son avancement étape par étape, valider une étape, le dossier. */
+  function ficheIlot(svg, d, carte, n, redessiner) {
+    var conteneur = svg._conteneurTrois;
+    if (!conteneur) return;
+    var fiche = conteneur.querySelector('.fiche-ilot');
+    if (!fiche) {
+      fiche = creer('div', 'fiche-trois fiche-ilot');
+      fiche.hidden = true;
+      var carteFiche = creer('div', 'fiche-trois-carte');
+      carteFiche.setAttribute('role', 'dialog');
+      carteFiche.setAttribute('aria-label', 'Îlot');
+      var fermer = creer('button', 'fiche-trois-fermer', '×');
+      fermer.type = 'button';
+      fermer.setAttribute('aria-label', 'Fermer');
+      carteFiche.append(fermer, creer('div', 'fiche-trois-corps'));
+      fiche.appendChild(carteFiche);
+      conteneur.appendChild(fiche);
+      fermer.addEventListener('click', function () { fiche.hidden = true; });
+      fiche.addEventListener('click', function (ev) { if (ev.target === fiche) fiche.hidden = true; });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !fiche.hidden) fiche.hidden = true; });
+    }
+    var corps = fiche.querySelector('.fiche-trois-corps'), pi = d.parcours_ilots, q = equipeIlot(d, carte, n);
+    corps.replaceChildren();
+    var titre = creer('h3', 'fiche-ilot-titre');
+    var pastille = creer('span', 'fiche-ilot-pastille', String(n));
+    pastille.style.background = couleurIlot(n);
+    titre.append(pastille, ' ' + (q && /îlot\s*\d/i.test(q.nom) ? q.nom : 'Îlot ' + n + (q ? ' · ' + q.nom : '')));   // « GR1 · Îlot 5 » dit déjà l'îlot
+    corps.appendChild(titre);
+    function eleveDe(id) { return (d.eleves || []).find(function (e) { return e.id === id; }); }
+    function nomDe(e) { var x = window.CentraleNoms ? window.CentraleNoms.nomLocal(d.classe, e.numero) : ''; return x || e.simule || ('n° ' + e.numero); }
+    if (!q) {
+      corps.appendChild(creer('p', 'discret', pi ? 'Pas d’équipe assise sur cet îlot.' : 'Pas d’équipe dans cette classe, ou pas de parcours en équipe.'));
+      corps.appendChild(lienClasse());
+      fiche.hidden = false;
+      return;
+    }
+    // membres et rôles
+    var ul = creer('ul', 'fiche-ilot-membres');
+    q.membres.forEach(function (m) {
+      var e = eleveDe(m.id), r = pi.roles[m.role], li = creer('li');
+      li.append(creer('span', 'fiche-ilot-nom', e ? nomDe(e) : '?'));
+      if (r) li.append(' ', creer('span', 'fiche-ilot-role', r[1] + ' ' + r[0]));
+      ul.appendChild(li);
+    });
+    corps.appendChild(ul);
+    // parcours
+    if (!pi.parcours.length) {
+      corps.appendChild(creer('p', 'discret', 'Aucun parcours en équipe pour cette classe.'));
+      fiche.hidden = false;
+      return;
+    }
+    var ip = Math.min(d._parcoursIlot || 0, pi.parcours.length - 1), p = pi.parcours[ip];
+    var tete = creer('div', 'fiche-ilot-parcours');
+    if (pi.parcours.length > 1) {
+      var choix = creer('select');
+      choix.setAttribute('aria-label', 'Parcours');
+      pi.parcours.forEach(function (x, i) { var o = creer('option', '', x.nom); o.value = i; o.selected = i === ip; choix.appendChild(o); });
+      choix.addEventListener('change', function () { d._parcoursIlot = +choix.value; redessiner(); ficheIlot(svg, d, carte, n, redessiner); });
+      tete.appendChild(choix);
+    } else tete.appendChild(creer('strong', '', p.nom));
+    if (p.calendrier === 'ouvert') tete.appendChild(creer('span', 'discret', ' · ouvert au calendrier'));
+    corps.appendChild(tete);
+    var a = avancementEquipe(p, q), ol = creer('ol', 'fiche-ilot-etapes');
+    var LIBELLES = { a_faire: 'À faire', commence: 'En cours', termine: '✓ Terminé' };
+    p.etapes.forEach(function (t, i) {
+      var e = a.etats[i] || { s: 'a_faire', o: true, v: false, t: '', a: '' };
+      var li = creer('li', 'st-' + e.s + (e.o ? '' : ' verrouillee') + (e.a ? ' a-' + e.a : '') + (i === a.courante ? ' courante' : ''));
+      li.append(creer('span', 'fiche-ilot-etape', t || 'Étape ' + (i + 1)));
+      li.append(creer('span', 'fiche-ilot-statut', e.s === 'a_faire' && !e.o ? '🔒' : LIBELLES[e.s] + (e.t ? ' · ' + e.t : '')));
+      if (e.a === 'noter') li.append(creer('span', 'fiche-ilot-alerte', 'à évaluer'));
+      if (p.deblocage === 'validation' && i < p.etapes.length - 1 && e.o) {
+        var b = creer('button', 'petit ' + (e.v ? 'secondaire valide' : (e.a === 'valider' ? '' : 'secondaire')), e.v ? '✓ Validée' : 'Valider');
+        b.type = 'button';
+        b.title = e.v ? 'Annuler la validation' : 'Ouvrir l’étape suivante pour toute l’équipe';
+        b.addEventListener('click', function () { validerEtapeIlot(d, p, q, i, e, b, function () { redessiner(); ficheIlot(svg, d, carte, n, redessiner); }); });
+        li.append(b);
+      }
+      ol.appendChild(li);
+    });
+    corps.appendChild(ol);
+    var pied = creer('p', 'fiche-ilot-pied'), lien = creer('a', 'btn petit secondaire', 'Ouvrir le dossier de l’équipe');
+    lien.href = p.dossiers + '#' + q.cle;
+    var nbf = p.etats[q.cle + ':fichiers'] || 0;
+    pied.append(lien, ' ', creer('span', 'discret', nbf + ' fichier' + (nbf > 1 ? 's' : '') + ' dans le dossier'));
+    corps.appendChild(pied);
+    fiche.hidden = false;
+    fiche.querySelector('.fiche-trois-fermer').focus({ preventScroll: true });
+    function lienClasse() {
+      var x = creer('p', 'fiche-ilot-pied'), l = creer('a', 'btn petit secondaire', 'Former les équipes de la classe');
+      l.href = './?p=classe&id=' + d.classe_id + '#equipes';
+      x.appendChild(l);
+      return x;
+    }
+  }
+
+  /** Valide (ou annule) une étape pour l'équipe : même action que la page Dossiers de projet, sans quitter l'accueil. */
+  function validerEtapeIlot(d, p, q, i, e, bouton, ensuite) {
+    var fd = new FormData();
+    fd.append('csrf', d.parcours_ilots.csrf);
+    fd.append('action', 'valider_etape');
+    fd.append('parcours_id', p.id);
+    fd.append('proprietaire', q.cle);
+    fd.append('ordre', i);
+    fd.append('classe_id', d.classe_id);
+    fd.append('reponse', 'json');
+    if (e.v) fd.append('annuler', '1');
+    bouton.disabled = true;
+    fetch('./', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rep) {
+        if (!rep.ok) throw new Error('refus');
+        if (rep.etats) p.etats[q.cle] = rep.etats;   // états recalculés par le serveur (validation, étape suivante ouverte ou refermée)
+        ensuite();
+      })
+      .catch(function () { bouton.disabled = false; alert('La validation n’a pas pu être enregistrée. Rechargez la page et recommencez.'); });
+  }
+
   function ficheEleve(svg, d, carte, idPlace) {
     var conteneur = svg._conteneurTrois, id = carte[idPlace];
     var e = id && (d.eleves || []).find(function (x) { return x.id === id; });
     if (!conteneur || !e) return;
     var cn = window.CentraleNoms;
-    var fiche = conteneur.querySelector('.fiche-trois:not(.bilan-obs)');   // ni le bilan ni la feuille de séance   // (le bilan de la classe a aussi la classe fiche-trois)
+    var fiche = conteneur.querySelector('.fiche-trois:not(.bilan-obs):not(.fiche-ilot)');   // ni le bilan ni la feuille de séance   // (le bilan de la classe a aussi la classe fiche-trois)
     if (!fiche) {
       fiche = creer('div', 'fiche-trois');
       fiche.hidden = true;
@@ -4528,6 +4697,9 @@ window.PlanSalle = (function () {
       dessiner(svg, d.plan, {
         troisD: true,   // l'accueil montre toujours la salle en 3D
         palette: d.classe_id || 0,   // couleurs propres à chaque classe
+        ilots: ilotsVisibles(),   // îlots du plan, avec l'étape de leur équipe dans le parcours en équipe (bouton « Repères »)
+        infoIlot: function (n) { return infoIlot(d, carte, n); },
+        surIlot: function (n) { ficheIlot(svg, d, carte, n, rendre); },
         etiquette: d.etiquette ? etiquetteAccueil(d) : null,   // pastille de la classe, posée sur le mur face à la caméra
         surObjet: function (o, g, w, h, ctx) {
           if (!estPlace(o) || !carte[o.id]) return;

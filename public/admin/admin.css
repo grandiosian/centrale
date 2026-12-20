@@ -3051,3 +3051,22 @@ main.secours { max-width: 820px; }
 .pinceau-ilot.pinceau-valider:disabled { opacity: .45; cursor: default; }
 .plan-svg .calque-ilots .bloc-ilot.ilot-ordre { cursor: pointer; }
 .plan-svg .calque-ilots .bloc-ilot.ilot-ordre:hover { fill-opacity: .35; stroke-opacity: 1; }
+
+/* Accueil : fiche d'un îlot (équipe, rôles, étapes du parcours en équipe) — plan.js, ficheIlot */
+.fiche-ilot-titre { display: flex; align-items: center; gap: 8px; }
+.fiche-ilot-pastille { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; border-radius: 14px; color: #fff; font-weight: 700; }
+.fiche-ilot-membres { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 4px; }
+.fiche-ilot-nom { font-weight: 600; }
+.fiche-ilot-role { font-size: .85rem; color: var(--doux); }
+.fiche-ilot-parcours { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--bord); }
+.fiche-ilot-etapes { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.fiche-ilot-etapes li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fiche-ilot-etapes li form, .fiche-ilot-etapes li button { margin-left: auto; }
+.fiche-ilot-etape { flex: 1 1 160px; }
+.fiche-ilot-statut { font-size: .85rem; color: var(--doux); }
+.fiche-ilot-etapes .st-termine .fiche-ilot-statut { color: #2e7d32; font-weight: 600; }
+.fiche-ilot-etapes .courante .fiche-ilot-etape { font-weight: 700; }
+.fiche-ilot-etapes .verrouillee { opacity: .6; }
+.fiche-ilot-etapes .a-valider { background: color-mix(in srgb, #ffd43b 22%, transparent); border-radius: 6px; padding: 2px 4px; }
+.fiche-ilot-alerte { font-size: .8rem; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, #ffd43b 35%, transparent); }
+.fiche-ilot-pied { margin-top: 12px !important; padding-top: 10px; border-top: 1px solid var(--bord); }

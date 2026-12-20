@@ -617,6 +617,51 @@ window.PlanSalle3D = (function () {
     animer(st);
   }
 
+  /* ---------- Îlots (travail en équipe) : un tapis de couleur au sol sous les tables de l'îlot, et une étiquette
+     « Îlot n » (avec l'étape de son équipe) qui s'ouvre au clic (opts.surIlot). plan.ilots : [{ n, x1, y1, x2, y2, couleur,
+     texte, sous, alerte }] dans le repère de la salle. ---------- */
+  function carteIlot(il) {
+    var mesure = document.createElement('canvas').getContext('2d'), f1 = 30, f2 = 22;
+    mesure.font = '700 ' + f1 + 'px system-ui, sans-serif';
+    var l1 = mesure.measureText(il.texte).width, l2 = 0;
+    if (il.sous) { mesure.font = '600 ' + f2 + 'px system-ui, sans-serif'; l2 = mesure.measureText(il.sous).width; }
+    var W = Math.ceil(Math.max(l1, l2) + 34), H = il.sous ? 82 : 48;
+    var cv = document.createElement('canvas'), g = cv.getContext('2d');
+    cv.width = W; cv.height = H;
+    g.fillStyle = il.couleur; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.fill();
+    g.strokeStyle = il.alerte ? '#ffd43b' : 'rgba(255,255,255,0.9)'; g.lineWidth = il.alerte ? 6 : 3; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.stroke();
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 ' + f1 + 'px system-ui, sans-serif'; g.fillText(il.texte, W / 2, il.sous ? 26 : H / 2);
+    if (il.sous) { g.font = '600 ' + f2 + 'px system-ui, sans-serif'; g.fillText(il.sous, W / 2, 58); }
+    return { tex: texture(cv, 1, 1), w: W * ECHELLE * 2, h: H * ECHELLE * 2 };
+  }
+  function ilots3d(scene, st, plan) {
+    st.pickIlots = [];
+    (plan.ilots || []).forEach(function (il) {
+      var m = 0.22, w = il.x2 - il.x1 + 2 * m, d = il.y2 - il.y1 + 2 * m;
+      var tapis = surface(scene, (il.x1 + il.x2) / 2, (il.y1 + il.y2) / 2, w, d,
+        new THREE.MeshBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }), 0.008);
+      tapis.receiveShadow = false;
+      var c = carteIlot(il);
+      var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: c.tex, transparent: true, depthTest: false, toneMapped: false }));
+      s.scale.set(c.w, c.h, 1);
+      s.position.set((il.x1 + il.x2) / 2, 2.1 + c.h / 2, (il.y1 + il.y2) / 2);
+      s.renderOrder = 4;
+      s.userData.ilot = il.n;
+      scene.add(s);
+      st.pickIlots.push(s);
+    });
+  }
+  /** Îlot dont l'étiquette est sous le pointeur (null sinon). */
+  function ilotSous(st, ev) {
+    if (!st.pickIlots || !st.pickIlots.length || !st.opts.surIlot) return null;
+    var r = st.renderer.domElement.getBoundingClientRect();
+    var ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    st.ray.setFromCamera(ndc, st.camera);
+    var t = st.ray.intersectObjects(st.pickIlots, false);
+    return t.length ? t[0].object.userData.ilot : null;
+  }
+
   /* ---------- Liens entre élèves : un arc d'un élève à l'autre, au-dessus des tables, et un rond au sommet ---------- */
   var COULEURS_LIENS = { altercation: '#c0392b', dissipation: '#e0a800', entente: '#2e8b57' };   // comme la vue à plat (plan.js)
   /** Le rond au sommet de l'arc : l'icône (💬 ⚔️ 🤝) et le nombre de fois. */
@@ -1170,6 +1215,7 @@ window.PlanSalle3D = (function () {
     if (amb) decor(st, scene, L, H, amb);
     murs(scene, L, H);
     if (plan.etiquette) panneauxClasse(scene, st, L, H, plan.etiquette);
+    ilots3d(scene, st, plan);
     plan.objets.forEach(function (item) { meuble(scene, item, st); });
     plan.objets.forEach(function (item) { if (item.obj.type === 'place') etiquettePlace(scene, st, item); });
     liensEleves(scene, st, plan);
@@ -1298,7 +1344,7 @@ window.PlanSalle3D = (function () {
           return;
         }
         var id = pointeur(st, ev);
-        canvas.style.cursor = id ? 'pointer' : 'grab';
+        canvas.style.cursor = id || ilotSous(st, ev) ? 'pointer' : 'grab';
         if (id === st.survol) return;
         st.survol = id;
         mettreEnValeur(st);
@@ -1335,6 +1381,8 @@ window.PlanSalle3D = (function () {
       canvas.addEventListener('click', function (ev) {
         clearTimeout(st.tClic);
         if (st.deplacement > 5) return;   // un glissement n'est pas un clic
+        var n = ilotSous(st, ev);
+        if (n) { st.opts.surIlot(n); return; }
         var id = st.opts && st.opts.surGlisser ? placeSous(st, ev) : pointeur(st, ev);   // plan de classe : les places vides aussi
         if (id && st.opts && st.opts.surClic && st.opts.immediat && st.opts.immediat()) { st.opts.surClic(id); return; }   // appel, observation : tout de suite
         // le clic attend la fin d'un éventuel double-clic, qui recentre la vue au lieu d'ouvrir la fiche

@@ -242,7 +242,8 @@ function donnees_plan_seance(array $s, bool $exiger_placement = true): ?array
         'classe_id' => $classe_id,
         'groupe_id' => $groupe_id,
         'stats_classe' => statistiques_classe($classe_id)['classe'] ?? null,
-        'fiche'     => fiche_en_cours($classe_id, $groupe_id),   // atelier papier (FicheStudio) : présentation et correction
+        'fiche'     => fiche_en_cours($classe_id, $groupe_id),
+        'parcours_ilots' => parcours_ilots_classe($classe_id),   // parcours en équipe, suivis par îlot sur le plan   // atelier papier (FicheStudio) : présentation et correction
         // séance de l'appel (absences, retards) : le cours, s'il est connu ; sinon la journée (choisi dans le navigateur)
         'seance'    => isset($s['date'], $s['debut']) ? ['cle' => $s['date'] . ' ' . $s['debut'],
             'libelle' => 'cours de ' . $s['debut'] . ($s['date'] !== aujourd_hui() ? ' le ' . date('d/m', (int) strtotime($s['date'])) : '')] : null,
@@ -883,6 +884,10 @@ function page_tableau_de_bord(): void
                                                 <li><span class="lien-pastille lien-dissipation">💬</span> Bavardage, dissipation : à séparer</li>
                                                 <li><span class="lien-pastille lien-entente">🤝</span> Bonne dynamique : à garder ensemble</li>
                                             </ul>
+                                        </div>
+                                        <div class="reperes-source">
+                                            <label class="reperes-afficher"><input type="checkbox" id="ilots-afficher" checked> <strong>Îlots et équipes</strong></label>
+                                            <p class="discret reperes-aide">Un tapis de couleur par îlot. Son étiquette donne l’étape où en est l’équipe dans le parcours en équipe (bord jaune : une étape à valider). Clic sur l’étiquette : l’équipe, ses rôles et ses étapes, à valider sans quitter l’accueil.</p>
                                         </div>
                                         <p class="discret reperes-aide">Le détail chiffré est dans la fiche de l’élève (clic sur l’élève).</p>
                                     </div>
@@ -1848,7 +1853,7 @@ function page_tableau_de_bord(): void
                 });
                 // chaque source se montre ou se cache sur le plan (réglage gardé sur cet ordinateur)
                 [['classe-afficher', 'sans-classe', 'centrale-classe-cache'], ['reperes-afficher', 'sans-reperes', 'centrale-reperes-caches'],
-                 ['liens-afficher', 'sans-liens', 'centrale-liens-caches']].forEach(function (x) {
+                 ['liens-afficher', 'sans-liens', 'centrale-liens-caches'], ['ilots-afficher', 'sans-ilots', 'centrale-ilots-caches']].forEach(function (x) {
                     var c = document.getElementById(x[0]);
                     function appliquer(cache) { document.documentElement.classList.toggle(x[1], cache); c.checked = !cache; }
                     try { appliquer(localStorage.getItem(x[2]) === '1'); } catch (e) { /* rien */ }
