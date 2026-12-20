@@ -186,27 +186,37 @@ window.PlanSalle = (function () {
       }
       if (n2) tab[t.o.id] = n2; else hors[t.o.id] = true;
     });
-    return { places: res, tables: tab, hors: hors };
+    var tableDe = {};   // place -> sa table (celle qu'elle suit)
+    places.forEach(function (p) { if (p.table != null) tableDe[p.o.id] = tables[p.table].o.id; });
+    return { places: res, tables: tab, hors: hors, tableDe: tableDe };
   }
 
-  /** Calque des îlots (vue à plat) : un fond de couleur sous les tables et places de chaque îlot, puis une étiquette « Îlot n ». */
+  /**
+   * Calque des îlots (vue à plat) : un seul bloc de couleur par îlot, autour de ses tables et de ses places, avec son
+   * étiquette « Îlot n » ; les tables et places hors îlot en gris. Chaque bloc porte data-ilot (déposer un élève dessus).
+   */
   function calqueIlots(svg, plan, tr) {
-    var il = ilotsDuPlan(plan), fond = el('g', { class: 'calque-ilots' }, svg), boites = {};
+    var il = ilotsDuPlan(plan), fond = el('g', { class: 'calque-ilots' }, svg), boites = {}, m = 0.22;
     plan.objets.forEach(function (o) {
       var n = il.places[o.id] || il.tables[o.id];
       if (!n && !il.hors[o.id]) return;
-      var r = tr.rect(o.x, o.y, largeurVue(o), hauteurVue(o)), m = 0.14;
-      if (!n) { el('rect', { x: (r.x - m) * U, y: (r.y - m) * U, width: (r.w + 2 * m) * U, height: (r.h + 2 * m) * U, rx: 8, class: 'fond-ilot hors-ilot' }, fond); return; }
-      var f = el('rect', { x: (r.x - m) * U, y: (r.y - m) * U, width: (r.w + 2 * m) * U, height: (r.h + 2 * m) * U, rx: 8,
-        class: 'fond-ilot' + (o.ilot ? ' ilot-manuel' : '') }, fond);
-      f.style.fill = couleurIlot(n); f.style.stroke = couleurIlot(n);
-      var b = boites[n] || (boites[n] = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity });
+      var r = tr.rect(o.x, o.y, largeurVue(o), hauteurVue(o));
+      if (!n) {
+        el('rect', { x: (r.x - 0.1) * U, y: (r.y - 0.1) * U, width: (r.w + 0.2) * U, height: (r.h + 0.2) * U, rx: 6, class: 'fond-ilot hors-ilot' }, fond);
+        return;
+      }
+      var b = boites[n] || (boites[n] = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity, manuel: false });
       b.x1 = Math.min(b.x1, r.x); b.y1 = Math.min(b.y1, r.y); b.x2 = Math.max(b.x2, r.x + r.w); b.y2 = Math.max(b.y2, r.y + r.h);
+      if (o.ilot > 0) b.manuel = true;
     });
     var etiquettes = el('g', { class: 'etiquettes-ilots' }, null);
     Object.keys(boites).forEach(function (n) {
-      var b = boites[n], texte = 'Îlot ' + n, w = texte.length * 6.6 + 12, h = 16;
-      var x = Math.max(-MARGE * U + 2, b.x1 * U - 6), y = Math.max(-MARGE * U + 2, b.y1 * U - 6 - h);
+      var b = boites[n];
+      var f = el('rect', { x: (b.x1 - m) * U, y: (b.y1 - m) * U, width: (b.x2 - b.x1 + 2 * m) * U, height: (b.y2 - b.y1 + 2 * m) * U, rx: 12,
+        class: 'fond-ilot bloc-ilot' + (b.manuel ? ' ilot-manuel' : ''), 'data-ilot': n }, fond);
+      f.style.fill = couleurIlot(+n); f.style.stroke = couleurIlot(+n);
+      var texte = 'Îlot ' + n, w = texte.length * 6.6 + 12, h = 16;
+      var x = Math.max(-MARGE * U + 2, (b.x1 - m) * U + 4), y = Math.max(-MARGE * U + 2, (b.y1 - m) * U - h + 4);
       var g = el('g', { class: 'etiquette-ilot', transform: 'translate(' + x + ',' + y + ')' }, etiquettes);
       el('rect', { x: 0, y: 0, width: w, height: h, rx: 8 }, g).style.fill = couleurIlot(+n);
       el('text', { x: w / 2, y: 11.5 }, g).textContent = texte;
@@ -965,7 +975,8 @@ window.PlanSalle = (function () {
       rendre();
     });
     function remplirIlot(o) {
-      blocIlot.hidden = !(o && peutAvoirIlot(o));
+      // les îlots se font par table : une place près d'une table la suit (pas de choix ici, sauf numéro déjà mis à la main)
+      blocIlot.hidden = !(o && peutAvoirIlot(o)) || (o.type === 'place' && !o.ilot && !!ilotsDuPlan(plan).tableDe[o.id]);
       if (blocIlot.hidden) return;
       var calcul = ilotsDuPlan({ objets: plan.objets.map(function (x) { return x === o ? Object.assign({}, x, { ilot: 0 }) : x; }) });
       var auto = calcul.places[o.id] || calcul.tables[o.id];
@@ -990,6 +1001,10 @@ window.PlanSalle = (function () {
       var o = objet(choisi);
       if (!o) return;
       if (champIlot.value) o.ilot = +champIlot.value; else delete o.ilot;
+      if (o.type !== 'place') {   // ses places suivent la table
+        var td = ilotsDuPlan(plan).tableDe;
+        plan.objets.forEach(function (x) { if (x.type === 'place' && td[x.id] === o.id) delete x.ilot; });
+      }
       if (!cIlots.checked) { cIlots.checked = true; cIlots.dispatchEvent(new Event('change')); }
       remplirIlot(o);
       rendre();
@@ -1322,6 +1337,32 @@ window.PlanSalle = (function () {
         .catch(function () { alert('L’îlot n’a pas pu être enregistré : rechargez la page.'); });
     }
 
+    /**
+     * Les îlots se font par table : peindre une place peint sa table, et les places d'une table peinte la suivent
+     * (leur numéro choisi à la main est effacé). Une place loin de toute table se peint seule.
+     */
+    function peindreTable(o, n) {
+      var il = ilotsDuPlan(plan), idTable = o.type === 'place' ? il.tableDe[o.id] : o.id;
+      var table = idTable && plan.objets.find(function (x) { return x.id === idTable; });
+      if (!table) { peindreIlot([o], n); return; }
+      var objs = [table].concat(plan.objets.filter(function (x) { return x.type === 'place' && il.tableDe[x.id] === idTable && x.ilot; }));
+      peindreIlot(objs, objs.map(function (x) { return x === table ? n : 0; }));
+    }
+    /** Première place libre d'un îlot (de haut en bas, de gauche à droite), ou null s'il est complet. */
+    function placeLibreIlot(n) {
+      var il = ilotsDuPlan(plan);
+      var libres = plan.objets.filter(function (o) { return il.places[o.id] === +n && !carte[o.id]; })
+        .sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+      return libres.length ? libres[0].id : null;
+    }
+    /** Poser un élève sur un îlot (bloc de couleur) : à la première place libre de l'îlot. */
+    function poserSurIlot(n, id) {
+      var p = placeLibreIlot(n);
+      if (!p) { alert('L’îlot ' + n + ' est complet : choisissez une place, ou ajoutez-en une avec « Place ».'); return false; }
+      poser(p, id);
+      return true;
+    }
+
     /** Clic sur une place (plan ou vue 3D) : pose l'élève sélectionné, ou reprend celui de la place (mode échange : voir plus haut). */
     function clicPlace(id) {
       if (ignorerClic) { ignorerClic = false; return; }
@@ -1478,6 +1519,10 @@ window.PlanSalle = (function () {
         if (zoneDehors) zoneDehors.classList.remove('survol');
         if (lacheHorsPlan(idPlace, sous)) return;
         if (cible) glisser(idPlace, cible.getAttribute('data-place'));
+        else {
+          var bloc = sous && sous.closest ? sous.closest('[data-ilot]') : null;
+          if (bloc && carte[idPlace] && placeLibreIlot(bloc.getAttribute('data-ilot'))) glisser(idPlace, placeLibreIlot(bloc.getAttribute('data-ilot')));
+        }
       }
       document.addEventListener('pointermove', bouge);
       document.addEventListener('pointerup', lache);
@@ -1596,7 +1641,7 @@ window.PlanSalle = (function () {
         surObjet: function (o, g, w, h, ctx) {
           if (modeIlots && pinceau !== null && peutAvoirIlot(o) && !apercu) {   // peindre l'îlot : rien d'autre ne réagit au clic
             g.classList.add('ilot-peignable');
-            var bloquer = function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') peindreIlot([o], pinceau); };
+            var bloquer = function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') peindreTable(o, pinceau); };
             g.addEventListener('pointerdown', bloquer, true);
             g.addEventListener('click', bloquer, true);
           }
@@ -1642,6 +1687,24 @@ window.PlanSalle = (function () {
         },
         infos: infosPlaces,
       });
+      // Îlots : déposer un élève (depuis la liste), ou cliquer sur un îlot avec un élève choisi : première place libre
+      if (modeIlots && pinceau === null && !apercu && !modeDisposer) {
+        svg.querySelectorAll('.bloc-ilot[data-ilot]').forEach(function (bloc) {
+          var n = bloc.getAttribute('data-ilot');
+          bloc.classList.add('ilot-cible');
+          bloc.addEventListener('dragover', function (ev) { ev.preventDefault(); bloc.classList.add('survol'); });
+          bloc.addEventListener('dragleave', function () { bloc.classList.remove('survol'); });
+          bloc.addEventListener('drop', function (ev) {
+            ev.preventDefault();
+            var idE = +ev.dataTransfer.getData('text/plain');
+            if (idE && poserSurIlot(n, idE)) { choisi = null; rendre(); }
+          });
+          bloc.addEventListener('click', function () {
+            if (ignorerClic) { ignorerClic = false; return; }
+            if (choisi && poserSurIlot(n, choisi)) { choisi = null; rendre(); }
+          });
+        });
+      }
       // Liste des élèves, dans l'ordre alphabétique
       liste.innerHTML = '';
       d.eleves.slice().sort(function (a, b) {
@@ -1812,7 +1875,7 @@ window.PlanSalle = (function () {
           });
           return b;
         }
-        aideIlots.append(creer('span', 'pinceaux-titre', pinceau === null ? 'Choisir un îlot, puis cliquer sur ses tables et places :' : 'Cliquez sur les tables et les places à mettre dans :'));
+        aideIlots.append(creer('span', 'pinceaux-titre', pinceau === null ? 'Choisir un îlot, puis cliquer sur ses tables :' : 'Cliquez sur les tables à mettre dans :'));
         var nouveau = 0;   // premier numéro libre
         for (var n = 1; n <= max; n++) {
           if (!existe[n]) { nouveau = nouveau || n; continue; }
@@ -1840,6 +1903,7 @@ window.PlanSalle = (function () {
               return objs.indexOf(o) < 0 ? o : Object.assign({}, o, { ilot: o.type === 'place' ? 0 : -1 });
             }) });
             peindreIlot(objs, objs.map(function (o) { return o.type === 'place' && essai.hors[o.id] ? 0 : -1; }));
+            return;
           });
           aideIlots.appendChild(suppr);
         }
@@ -1854,7 +1918,9 @@ window.PlanSalle = (function () {
           aideIlots.appendChild(tout);
         }
         if (nbHors) aideIlots.appendChild(creer('span', 'pinceaux-note', nbHors + ' place' + (nbHors > 1 ? 's' : '') + ' hors îlot' + (elevesHors ? ' (' + elevesHors + ' élève' + (elevesHors > 1 ? 's' : '') + ' sans équipe d’îlot)' : '') + '.'));
-        aideIlots.appendChild(creer('span', 'pinceaux-note', 'Chaque élève est dans l’îlot de sa place : déplacez-le sur le plan pour changer son îlot.'));
+        aideIlots.appendChild(creer('span', 'pinceaux-note', pinceau === null
+          ? 'Un îlot = ses tables : cliquez sur une table (ses places suivent). Chaque élève est dans l’îlot de sa place : glissez-le sur un îlot, il prend la première place libre.'
+          : 'Cliquez sur les tables : leurs places suivent.'));
         if (pinceau !== null) aideIlots.appendChild(creer('span', 'pinceaux-note', 'La salle est la même pour toutes les classes qui y ont cours. Échap : arrêter.'));
       }
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && pinceau !== null) { pinceau = null; rendre(); } });

@@ -3019,6 +3019,9 @@ main.secours { max-width: 820px; }
 /* Îlots du plan (travail en équipe) : fonds de couleur sous les tables et places, étiquette « Îlot n », pinceaux */
 .plan-svg .calque-ilots .fond-ilot { fill-opacity: .2; stroke-opacity: .55; stroke-width: 1.5px; pointer-events: none; }
 .plan-svg .calque-ilots .fond-ilot.ilot-manuel { stroke-dasharray: 5 3; stroke-opacity: .9; }
+.plan-svg .calque-ilots .bloc-ilot { fill-opacity: .16; stroke-width: 2.5px; stroke-opacity: .7; }
+.plan-svg .calque-ilots .bloc-ilot.ilot-cible { pointer-events: visiblePainted; cursor: copy; }
+.plan-svg .calque-ilots .bloc-ilot.survol { fill-opacity: .35; stroke-opacity: 1; }
 .plan-svg .etiquette-ilot { pointer-events: none; }
 .plan-svg .etiquette-ilot text { fill: #fff; font: 700 11px system-ui, sans-serif; text-anchor: middle; }
 .plan-svg .ilot-peignable { cursor: cell; }
