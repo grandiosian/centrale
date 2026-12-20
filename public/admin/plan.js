@@ -195,7 +195,7 @@ window.PlanSalle = (function () {
    * Calque des îlots (vue à plat) : un seul bloc de couleur par îlot, autour de ses tables et de ses places, avec son
    * étiquette « Îlot n » ; les tables et places hors îlot en gris. Chaque bloc porte data-ilot (déposer un élève dessus).
    */
-  function calqueIlots(svg, plan, tr) {
+  function calqueIlots(svg, plan, tr, texteIlot) {
     var il = ilotsDuPlan(plan), fond = el('g', { class: 'calque-ilots' }, svg), boites = {}, m = 0.22;
     plan.objets.forEach(function (o) {
       var n = il.places[o.id] || il.tables[o.id];
@@ -215,7 +215,7 @@ window.PlanSalle = (function () {
       var f = el('rect', { x: (b.x1 - m) * U, y: (b.y1 - m) * U, width: (b.x2 - b.x1 + 2 * m) * U, height: (b.y2 - b.y1 + 2 * m) * U, rx: 12,
         class: 'fond-ilot bloc-ilot' + (b.manuel ? ' ilot-manuel' : ''), 'data-ilot': n }, fond);
       f.style.fill = couleurIlot(+n); f.style.stroke = couleurIlot(+n);
-      var texte = 'Îlot ' + n, w = texte.length * 6.6 + 12, h = 16;
+      var texte = texteIlot ? texteIlot(+n) : 'Îlot ' + n, w = texte.length * 6.6 + 12, h = 16;
       var x = Math.max(-MARGE * U + 2, (b.x1 - m) * U + 4), y = Math.max(-MARGE * U + 2, (b.y1 - m) * U - h + 4);
       var g = el('g', { class: 'etiquette-ilot', transform: 'translate(' + x + ',' + y + ')' }, etiquettes);
       el('rect', { x: 0, y: 0, width: w, height: h, rx: 8 }, g).style.fill = couleurIlot(+n);
@@ -514,7 +514,7 @@ window.PlanSalle = (function () {
     }
     el('rect', { x: 0, y: 0, width: L * U, height: H * U, class: 'murs' }, fond);
     var nums = numeros(plan), groupes = {};
-    var ilots = options.ilots ? calqueIlots(svg, plan, tr) : null;   // fonds sous les objets ; étiquettes au-dessus
+    var ilots = options.ilots ? calqueIlots(svg, plan, tr, options.texteIlot) : null;   // fonds sous les objets ; étiquettes au-dessus
     var survol = el('g', { class: 'calque-survol' }, null);   // bulles : ajoutées en dernier, au-dessus de tout
     var ordre = plan.objets.slice().sort(function (a, b) { return (estPlace(a) ? 1 : 0) - (estPlace(b) ? 1 : 0); });
     // largeur disponible pour le nom sous chaque place : jusqu'à la place voisine sur la même rangée
@@ -1330,6 +1330,36 @@ window.PlanSalle = (function () {
     var modeIlots = /[?&]ilots=1/.test(location.search);
     try { modeIlots = modeIlots || localStorage.getItem('centrale-plan-ilots') === '1'; } catch (e) { /* rien */ }
     var pinceau = null;         // null : regarder seulement ; 0 : automatique ; n : îlot n
+    var ordreIlots = null;      // « Changer l'ordre » : numéros actuels des îlots, dans l'ordre où on les a cliqués
+    /** Île d'un objet (table, paillasse ou place) d'après le calcul actuel, ou 0. */
+    function ilotDe(o) { var il = ilotsDuPlan(plan); return il.places[o.id] || il.tables[o.id] || 0; }
+    function cliquerOrdre(n) {
+      if (!n || !ordreIlots) return;
+      var i = ordreIlots.indexOf(n);
+      if (i >= 0) ordreIlots.splice(i, 1); else ordreIlots.push(n);   // un 2e clic le retire de l'ordre
+      rendre();
+    }
+    /**
+     * Valider l'ordre : les îlots cliqués prennent 1, 2, 3… ; les autres suivent, dans l'ordre de leurs numéros actuels.
+     * Le numéro est écrit sur les tables (leurs places suivent), et sur les places loin de toute table ou déjà choisies
+     * à la main.
+     */
+    function validerOrdre() {
+      var il = ilotsDuPlan(plan), tous = {};
+      Object.keys(il.places).forEach(function (k) { tous[il.places[k]] = true; });
+      Object.keys(il.tables).forEach(function (k) { tous[il.tables[k]] = true; });
+      var suite = ordreIlots.concat(Object.keys(tous).map(Number).filter(function (n) { return ordreIlots.indexOf(n) < 0; }).sort(function (a, b) { return a - b; }));
+      var nouveau = {};
+      suite.forEach(function (n, i) { nouveau[n] = i + 1; });
+      var objs = [], valeurs = [];
+      plan.objets.forEach(function (o) {
+        var n = il.places[o.id] || il.tables[o.id];
+        if (!n) return;
+        if (o.type !== 'place' || !il.tableDe[o.id] || o.ilot > 0) { objs.push(o); valeurs.push(nouveau[n]); }
+      });
+      ordreIlots = null;
+      peindreIlot(objs, valeurs);
+    }
     function peindreIlot(objets, n) {   // n : 1..max, -1 hors îlot, 0 automatique (un seul n, ou un par objet : tableau)
       var valeurs = objets.map(function (o, i) { return Array.isArray(n) ? n[i] : n; });
       objets.forEach(function (o, i) { if (valeurs[i]) o.ilot = valeurs[i]; else delete o.ilot; });
@@ -1661,9 +1691,15 @@ window.PlanSalle = (function () {
       var nums = numeros(plan);
       dessiner(svg, plan, {
         ilots: modeIlots,
+        texteIlot: ordreIlots ? function (n) { var i = ordreIlots.indexOf(n); return 'Îlot ' + n + (i >= 0 ? ' → ' + (i + 1) : ''); } : null,
         aPlat: modeIlots,   // les îlots se voient et se peignent en vue à plat
         surObjet: function (o, g, w, h, ctx) {
-          if (modeIlots && pinceau !== null && peutAvoirIlot(o) && !apercu) {   // peindre l'îlot : rien d'autre ne réagit au clic
+          if (modeIlots && ordreIlots && peutAvoirIlot(o) && !apercu) {   // « Changer l'ordre » : un clic choisit l'îlot de l'objet
+            g.classList.add('ilot-peignable');
+            var choisirOrdre = function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') cliquerOrdre(ilotDe(o)); };
+            g.addEventListener('pointerdown', choisirOrdre, true);
+            g.addEventListener('click', choisirOrdre, true);
+          } else if (modeIlots && pinceau !== null && peutAvoirIlot(o) && !apercu) {   // peindre l'îlot : rien d'autre ne réagit au clic
             g.classList.add('ilot-peignable');
             var bloquer = function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') peindreTable(o, pinceau); };
             g.addEventListener('pointerdown', bloquer, true);
@@ -1718,7 +1754,12 @@ window.PlanSalle = (function () {
         infos: infosPlaces,
       });
       // Îlots : déposer un élève (depuis la liste), ou cliquer sur un îlot avec un élève choisi : première place libre
-      if (modeIlots && pinceau === null && !apercu && !modeDisposer && !modeSupprimer) {
+      if (modeIlots && ordreIlots) {
+        svg.querySelectorAll('.bloc-ilot[data-ilot]').forEach(function (bloc) {
+          bloc.classList.add('ilot-cible', 'ilot-ordre');
+          bloc.addEventListener('click', function () { cliquerOrdre(+bloc.getAttribute('data-ilot')); });
+        });
+      } else if (modeIlots && pinceau === null && !apercu && !modeDisposer && !modeSupprimer) {
         svg.querySelectorAll('.bloc-ilot[data-ilot]').forEach(function (bloc) {
           var n = bloc.getAttribute('data-ilot');
           bloc.classList.add('ilot-cible');
@@ -1895,7 +1936,8 @@ window.PlanSalle = (function () {
       });
       function majIlots() {
         boutonIlots.setAttribute('aria-pressed', String(modeIlots));
-        document.body.classList.toggle('mode-ilots', modeIlots && pinceau !== null);
+        if (!modeIlots) ordreIlots = null;
+        document.body.classList.toggle('mode-ilots', modeIlots && (pinceau !== null || !!ordreIlots));
         aideIlots.hidden = !modeIlots;
         aideIlots.innerHTML = '';
         if (!modeIlots) return;
@@ -1921,6 +1963,25 @@ window.PlanSalle = (function () {
           });
           return b;
         }
+        if (ordreIlots) {   // « Changer l'ordre » : cliquer sur les îlots dans l'ordre voulu
+          var total = Object.keys(existe).length;
+          aideIlots.append(creer('span', 'pinceaux-titre', 'Cliquez sur les îlots dans l’ordre voulu (1, 2, 3…) :'),
+            creer('span', 'pinceaux-note', ordreIlots.length ? ordreIlots.length + ' / ' + total + ' choisis : ' + ordreIlots.map(function (n, i) { return n + ' → ' + (i + 1); }).join(', ')
+              + (ordreIlots.length < total ? '. Les autres suivront, dans l’ordre de leurs numéros.' : '.') : 'aucun pour l’instant (un 2e clic retire un îlot).'));
+          var valider = creer('button', 'pinceau-ilot pinceau-valider', 'Valider l’ordre');
+          valider.type = 'button';
+          valider.disabled = !ordreIlots.length;
+          valider.addEventListener('click', validerOrdre);
+          var reprendre = creer('button', 'pinceau-ilot pinceau-reset', 'Recommencer');
+          reprendre.type = 'button';
+          reprendre.addEventListener('click', function () { ordreIlots = []; rendre(); });
+          var annulerOrdre = creer('button', 'pinceau-ilot pinceau-reset', 'Annuler');
+          annulerOrdre.type = 'button';
+          annulerOrdre.addEventListener('click', function () { ordreIlots = null; rendre(); });
+          aideIlots.append(valider, reprendre, annulerOrdre,
+            creer('span', 'pinceaux-note', 'La salle est la même pour toutes les classes qui y ont cours. Échap : annuler.'));
+          return;
+        }
         aideIlots.append(creer('span', 'pinceaux-titre', pinceau === null ? 'Choisir un îlot, puis cliquer sur ses tables :' : 'Cliquez sur les tables à mettre dans :'));
         var nouveau = 0;   // premier numéro libre
         for (var n = 1; n <= max; n++) {
@@ -1934,6 +1995,16 @@ window.PlanSalle = (function () {
         if (nouveau <= ILOT_MAX) aideIlots.appendChild(choix(nouveau, '＋ Nouvel îlot', 'Nouvel îlot (n° ' + nouveau + ') : cliquez sur les tables et places à y mettre', couleurIlot(nouveau)));
         aideIlots.appendChild(choix(-1, 'Hors îlot', 'Hors îlot : la table ou la place ne compte dans aucun îlot (pas d’équipe pour les élèves assis là)', '#8a8a8a', 'pinceau-hors'));
         aideIlots.appendChild(choix(0, 'Auto', 'Automatique : l’îlot calculé d’après les tables qui se touchent'));
+        if (Object.keys(existe).length > 1) {
+          var ordre = creer('button', 'pinceau-ilot pinceau-reset pinceau-ordre', '1·2·3 Changer l’ordre');
+          ordre.type = 'button';
+          ordre.title = 'Renuméroter les îlots : cliquer dessus dans l’ordre voulu, puis valider';
+          ordre.addEventListener('click', function () {
+            ordreIlots = []; pinceau = null; modeEchange = false; modeDisposer = false; modeSupprimer = false; placeChoisie = null;
+            rendre();
+          });
+          aideIlots.appendChild(ordre);
+        }
         if (pinceau > 0 && existe[pinceau]) {
           var suppr = creer('button', 'pinceau-ilot pinceau-reset pinceau-supprimer', 'Supprimer l’îlot ' + pinceau);
           suppr.type = 'button';
@@ -1969,7 +2040,9 @@ window.PlanSalle = (function () {
           : 'Cliquez sur les tables : leurs places suivent.'));
         if (pinceau !== null) aideIlots.appendChild(creer('span', 'pinceaux-note', 'La salle est la même pour toutes les classes qui y ont cours. Échap : arrêter.'));
       }
-      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && pinceau !== null) { pinceau = null; rendre(); } });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && (pinceau !== null || ordreIlots)) { pinceau = null; ordreIlots = null; rendre(); }
+      });
       barreOptions.append(creer('span', 'barre-titre', 'Plan de classe'), echange, groupePlaces, boutonIlots, aideEchange, aideDisposer, aideSupprimer, icones, aideIlots);
       majEchange();
       majDisposer();

@@ -3045,3 +3045,9 @@ main.secours { max-width: 820px; }
 .puce-option.puce-danger[aria-pressed="true"] { background: color-mix(in srgb, var(--danger, #b3261e) 12%, var(--surface, #fff)); }
 .mode-supprimer .plan-svg .place-supprimable { cursor: pointer; }
 .mode-supprimer .plan-svg .place-supprimable:hover { opacity: .55; filter: drop-shadow(0 0 3px var(--danger, #b3261e)); }
+
+/* Îlots : « Changer l'ordre » */
+.pinceau-ilot.pinceau-valider { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pinceau-ilot.pinceau-valider:disabled { opacity: .45; cursor: default; }
+.plan-svg .calque-ilots .bloc-ilot.ilot-ordre { cursor: pointer; }
+.plan-svg .calque-ilots .bloc-ilot.ilot-ordre:hover { fill-opacity: .35; stroke-opacity: 1; }
