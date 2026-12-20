@@ -771,12 +771,13 @@ window.PlanSalle = (function () {
     sol: '<path d="M3 15l9-4 9 4-9 4z"/><path d="M7.5 13l9 4M16.5 13l-9 4"/>',
     tour: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4.5h-4.5"/>',
     reset: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4.5h4.5"/>',
-    echange: '<path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/>',
-    ilots: '<rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="8" y="14" width="8" height="7" rx="2"/>',
-    disposer: '<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
-    ajouter: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
-    classe: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4"/>',
-    progression: '<path d="M4 20h16"/><path d="M6.5 16v-3M11 16V9M15.5 16v-6M20 7l-4.5 3-4.5-3-4.5 4"/>',
+    echange: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/><path d="M10.5 6.5h8.5l-2.5-2.5M13.5 17.5H5l2.5 2.5"/>',
+    ilots: '<rect x="2.5" y="3.5" width="19" height="17" rx="4.5" stroke-dasharray="3 2.2"/><rect x="6.5" y="8" width="4.5" height="8" rx="1"/><rect x="13" y="8" width="4.5" height="8" rx="1"/>',
+    disposer: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5"/><path d="M10 4.5l2-2 2 2M10 19.5l2 2 2-2M4.5 10l-2 2 2 2M19.5 10l2 2-2 2"/>',
+    ajouter: '<path d="M6 3.5v17"/><rect x="6" y="11.5" width="9.5" height="3.2" rx="1.2"/><path d="M14.5 14.7v5.8"/><path d="M18.5 3v6.5M15.25 6.25h6.5"/>',
+    supprimer: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13.5h9l1-13.5M10.2 11v6M13.8 11v6"/>',
+    classe: '<rect x="4.5" y="4.5" width="15" height="16.5" rx="2.5"/><path d="M9 3h6v3H9z"/><path d="M8 11.5l2 2 3.5-3.5M8 17h8"/>',
+    progression: '<path d="M3.5 20.5h17"/><rect x="5" y="13" width="3.5" height="5" rx="1"/><rect x="10.25" y="9" width="3.5" height="9" rx="1"/><rect x="15.5" y="4.5" width="3.5" height="13.5" rx="1"/>',
   };
   function iconeBarre(nom) {
     return '<svg class="ico-barre" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
@@ -1323,6 +1324,7 @@ window.PlanSalle = (function () {
        les deux échangent leurs places ; sur une place libre : il s'y déplace ; sur lui-même : la sélection s'annule. */
     var modeEchange = false, placeChoisie = null;
     var modeDisposer = false;   // « Disposer les places » : glisser une place la déplace dans la salle (commune à toutes les classes)
+    var modeSupprimer = false;  // « Supprimer » : un clic sur une place la retire de la salle (commune à toutes les classes)
     try { modeEchange = localStorage.getItem('centrale-plan-echange') === '1'; } catch (e) { /* rien */ }
     // « Îlots » : les îlots de la salle en couleur (vue à plat) ; un numéro choisi (pinceau) se peint sur les tables et places
     var modeIlots = /[?&]ilots=1/.test(location.search);
@@ -1366,7 +1368,7 @@ window.PlanSalle = (function () {
     /** Clic sur une place (plan ou vue 3D) : pose l'élève sélectionné, ou reprend celui de la place (mode échange : voir plus haut). */
     function clicPlace(id) {
       if (ignorerClic) { ignorerClic = false; return; }
-      if (apercu || modeDisposer) return;
+      if (apercu || modeDisposer || modeSupprimer) return;
       if (modeEchange && !choisi) {
         if (placeChoisie) { if (placeChoisie !== id && carte[placeChoisie]) poser(id, carte[placeChoisie]); placeChoisie = null; }
         else if (carte[id]) placeChoisie = id;
@@ -1593,6 +1595,28 @@ window.PlanSalle = (function () {
       Object.keys(champs).forEach(function (k) { fd.append(k, champs[k]); });
       return fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' });
     }
+    /**
+     * Supprimer une place de la salle (pour toutes ses classes). L'élève assis là redevient non placé ; si des élèves
+     * d'autres classes y sont assis, le serveur le dit d'abord et on demande confirmation.
+     */
+    function supprimerPlace(idPlace, confirme) {
+      var e = carte[idPlace] && eleve(carte[idPlace]);
+      if (!confirme && e && !confirm('Supprimer cette place ? ' + nom(e) + ' redeviendra non placé(e).')) return;
+      envoyerPlaces({ supprimer: idPlace, confirme: confirme ? '1' : '', reponse: 'json' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (rep) {
+          if (rep.occupee) {
+            if (confirm('Cette place sert aussi à : ' + rep.occupee.join(', ') + '.\nLa salle est commune : ces élèves redeviendront non placés. Supprimer quand même ?')) supprimerPlace(idPlace, true);
+            return;
+          }
+          if (!rep.ok) { alert(rep.erreur || 'La place n’a pas pu être supprimée.'); return; }
+          plan.objets = plan.objets.filter(function (x) { return x.id !== idPlace; });
+          if (carte[idPlace] === choisi) choisi = null;
+          delete carte[idPlace];
+          rendre();
+        })
+        .catch(function () { alert('La place n’a pas pu être supprimée : rechargez la page.'); });
+    }
     function deplacerPlace(g, idPlace, ev) {
       if (ev.button !== undefined && ev.button !== 0) return;
       ev.preventDefault();
@@ -1648,6 +1672,12 @@ window.PlanSalle = (function () {
           if (!estPlace(o)) return;
           g.classList.add('place-cliquable');
           g.setAttribute('data-place', o.id);
+          if (modeSupprimer && !apercu) {   // supprimer la place : rien d'autre ne réagit au clic
+            g.classList.add('place-supprimable');
+            var stop = function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') supprimerPlace(o.id); };
+            g.addEventListener('pointerdown', stop, true);
+            g.addEventListener('click', stop, true);
+          }
           if (modeDisposer) {   // la place elle-même se déplace (avec ou sans élève)
             g.classList.add('place-disposable');
             el('rect', { x: -3, y: -3, width: w + 6, height: h + 6, rx: 6, class: 'cadre-disposer' }, g);
@@ -1688,7 +1718,7 @@ window.PlanSalle = (function () {
         infos: infosPlaces,
       });
       // Îlots : déposer un élève (depuis la liste), ou cliquer sur un îlot avec un élève choisi : première place libre
-      if (modeIlots && pinceau === null && !apercu && !modeDisposer) {
+      if (modeIlots && pinceau === null && !apercu && !modeDisposer && !modeSupprimer) {
         svg.querySelectorAll('.bloc-ilot[data-ilot]').forEach(function (bloc) {
           var n = bloc.getAttribute('data-ilot');
           bloc.classList.add('ilot-cible');
@@ -1781,7 +1811,7 @@ window.PlanSalle = (function () {
       echange.addEventListener('click', function () {
         modeEchange = !modeEchange;
         placeChoisie = null;
-        if (modeEchange) { modeDisposer = false; pinceau = null; }
+        if (modeEchange) { modeDisposer = false; modeSupprimer = false; pinceau = null; }
         try { localStorage.setItem('centrale-plan-echange', modeEchange ? '1' : ''); } catch (e) { /* rien */ }
         rendre();
       });
@@ -1805,8 +1835,22 @@ window.PlanSalle = (function () {
         icones.appendChild(b);
       });
       // Places de la salle : les déplacer à la souris, en ajouter (la salle est commune à toutes ses classes)
-      var disposer = puce('disposer', 'Disposer les places', 'Glisser une place pour la déplacer dans la salle (vue Plan). La salle est la même pour toutes les classes qui y ont cours.');
-      var ajouter = puce('ajouter', 'Place', 'Ajouter une place élève à la salle (en bas du plan, puis « Disposer les places » pour la mettre où vous voulez)');
+      var disposer = puce('disposer', 'Déplacer', 'Glisser une place pour la déplacer dans la salle (vue Plan). La salle est la même pour toutes les classes qui y ont cours.');
+      var ajouter = puce('ajouter', 'Ajouter', 'Ajouter une place élève à la salle (en bas du plan, puis « Déplacer » pour la mettre où vous voulez)');
+      var supprimer = puce('supprimer', 'Supprimer', 'Supprimer une place de la salle : cliquer sur la place (la salle est la même pour toutes les classes qui y ont cours). Échap : arrêter.');
+      supprimer.classList.add('puce-danger');
+      var aideSupprimer = creer('span', 'plan-options-aide', 'Cliquez sur la place à supprimer (pour toutes les classes de la salle). Échap : arrêter.');
+      function majSupprimer() {
+        supprimer.setAttribute('aria-pressed', String(modeSupprimer));
+        document.body.classList.toggle('mode-supprimer', modeSupprimer);
+        aideSupprimer.hidden = !modeSupprimer;
+      }
+      supprimer.addEventListener('click', function () {
+        modeSupprimer = !modeSupprimer;
+        if (modeSupprimer) { modeEchange = false; modeDisposer = false; placeChoisie = null; pinceau = null; choisi = null; }
+        rendre();
+      });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && modeSupprimer) { modeSupprimer = false; rendre(); } });
       ajouter.removeAttribute('aria-pressed');
       var aideDisposer = creer('span', 'plan-options-aide', '');
       function majDisposer() {
@@ -1818,7 +1862,7 @@ window.PlanSalle = (function () {
       }
       disposer.addEventListener('click', function () {
         modeDisposer = !modeDisposer;
-        if (modeDisposer) { modeEchange = false; placeChoisie = null; pinceau = null; }
+        if (modeDisposer) { modeEchange = false; modeSupprimer = false; placeChoisie = null; pinceau = null; }
         rendre();
       });
       ajouter.addEventListener('click', function () {
@@ -1828,7 +1872,7 @@ window.PlanSalle = (function () {
           txt.textContent = 'Ajouter à la salle ?';
           ajouter.classList.add('a-confirmer');
           clearTimeout(ajouter._minuteur);
-          ajouter._minuteur = setTimeout(function () { ajouter.dataset.confirme = ''; txt.textContent = 'Place'; ajouter.classList.remove('a-confirmer'); }, 5000);
+          ajouter._minuteur = setTimeout(function () { ajouter.dataset.confirme = ''; txt.textContent = 'Ajouter'; ajouter.classList.remove('a-confirmer'); }, 5000);
           return;
         }
         clearTimeout(ajouter._minuteur);
@@ -1836,8 +1880,10 @@ window.PlanSalle = (function () {
         envoyerPlaces({ ajouter: '1', reponse: 'json' }).then(function () { location.reload(); }, function () { ajouter.disabled = false; });
       });
       document.addEventListener('centrale-vue', majDisposer);
-      var groupePlaces = creer('div', 'barre-groupe');
-      groupePlaces.append(disposer, ajouter);
+      var groupePlaces = creer('div', 'barre-groupe groupe-places');
+      groupePlaces.setAttribute('role', 'group');
+      groupePlaces.setAttribute('aria-label', 'Places de la salle');
+      groupePlaces.append(creer('span', 'barre-titre', 'Places'), disposer, ajouter, supprimer);
       // Îlots : les voir, et les peindre (la salle est commune à toutes ses classes)
       var boutonIlots = puce('ilots', 'Îlots', 'Montrer les îlots de la salle en couleur (équipes « une par îlot »), et les modifier');
       var aideIlots = creer('div', 'plan-options-aide ilots-pinceaux');
@@ -1870,7 +1916,7 @@ window.PlanSalle = (function () {
           if (couleur) b.style.setProperty('--couleur-ilot', couleur);
           b.addEventListener('click', function () {
             pinceau = pinceau === valeur ? null : valeur;
-            if (pinceau !== null) { modeEchange = false; modeDisposer = false; placeChoisie = null; }
+            if (pinceau !== null) { modeEchange = false; modeDisposer = false; modeSupprimer = false; placeChoisie = null; }
             rendre();
           });
           return b;
@@ -1924,12 +1970,13 @@ window.PlanSalle = (function () {
         if (pinceau !== null) aideIlots.appendChild(creer('span', 'pinceaux-note', 'La salle est la même pour toutes les classes qui y ont cours. Échap : arrêter.'));
       }
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && pinceau !== null) { pinceau = null; rendre(); } });
-      barreOptions.append(creer('span', 'barre-titre', 'Plan de classe'), echange, groupePlaces, boutonIlots, aideEchange, aideDisposer, icones, aideIlots);
+      barreOptions.append(creer('span', 'barre-titre', 'Plan de classe'), echange, groupePlaces, boutonIlots, aideEchange, aideDisposer, aideSupprimer, icones, aideIlots);
       majEchange();
       majDisposer();
+      majSupprimer();
       majIlots();
       var rendreAvant = rendre;
-      rendre = function () { rendreAvant(); majEchange(); majDisposer(); majIlots(); };
+      rendre = function () { rendreAvant(); majEchange(); majDisposer(); majSupprimer(); majIlots(); };
     })();
 
     var boutonVider = document.getElementById('p-vider');

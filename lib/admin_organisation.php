@@ -330,7 +330,7 @@ function action_organisation(string $action): bool
             rediriger('./?p=placement&classe=' . $cid . '&salle=' . $sid . ($gid ? '&groupe=' . $gid : '') . '&variante=' . (int) $p['version_id']);
 
         case 'disposer_places':
-            // Page Plan de classe : ajouter des places élèves à la salle (« ＋ Place »), ou en déplacer (mode « Disposer les places »).
+            // Page Plan de classe, groupe « Places » : ajouter des places élèves à la salle, en déplacer, en supprimer.
             // La salle est commune à toutes les classes qui y ont cours.
             $cid = (int) ($p['classe_id'] ?? 0);
             $sid = (int) ($p['salle_id'] ?? 0);
@@ -382,6 +382,40 @@ function action_organisation(string $action): bool
                 }
                 unset($o);
             }
+            // Place supprimée (mode « Supprimer » du plan de classe) : retirée de la salle, donc pour toutes ses classes ;
+            // les élèves qui y étaient assis (plans enregistrés et variantes) redeviennent non placés. Si d'autres classes
+            // l'occupent, on le dit d'abord (réponse « occupee ») et on attend « confirme ».
+            $a_supprimer = (string) ($p['supprimer'] ?? '');
+            if ($a_supprimer !== '') {
+                $trouvee = false;
+                foreach ($plan['objets'] as $i => $o) {
+                    if ($o['id'] === $a_supprimer && in_array($o['type'], TYPES_PLACES, true)) {
+                        $trouvee = $i;
+                    }
+                }
+                $st = $pdo->prepare('SELECT c.nom, COUNT(*) AS nb FROM placements p JOIN classes c ON c.id = p.classe_id
+                                     WHERE p.salle_id = ? AND p.place = ? AND p.classe_id <> ? GROUP BY c.id ORDER BY c.nom');
+                $st->execute([$sid, $a_supprimer, $cid]);
+                $ailleurs = array_map(fn($r) => $r['nom'] . ($r['nb'] > 1 ? ' (' . $r['nb'] . ' plans)' : ''), $st->fetchAll());
+                if ($trouvee === false || ($ailleurs && empty($p['confirme']))) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode($trouvee === false ? ['ok' => false, 'erreur' => 'Place introuvable : rechargez la page.']
+                        : ['ok' => false, 'occupee' => $ailleurs], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+                array_splice($plan['objets'], $trouvee, 1);
+                $pdo->prepare('DELETE FROM placements WHERE salle_id = ? AND place = ?')->execute([$sid, $a_supprimer]);
+                $sv = $pdo->prepare('SELECT id, carte FROM plans_versions WHERE salle_id = ?');
+                $sv->execute([$sid]);
+                $maj = $pdo->prepare('UPDATE plans_versions SET carte = ? WHERE id = ?');
+                foreach ($sv->fetchAll() as $v) {
+                    $carte = json_decode((string) $v['carte'], true);
+                    if (is_array($carte) && array_key_exists($a_supprimer, $carte)) {
+                        unset($carte[$a_supprimer]);
+                        $maj->execute([json_encode((object) $carte), $v['id']]);
+                    }
+                }
+            }
             // Places ajoutées : la première case libre (1 × 1, sans chevaucher un objet), en partant du bas de la salle
             $ajouter = max(0, min(3, (int) ($p['ajouter'] ?? 0)));
             $ajoutees = 0;
@@ -403,7 +437,7 @@ function action_organisation(string $action): bool
             $propre = plan_propre(json_encode($plan));
             $pdo->prepare('UPDATE salles SET plan = ? WHERE id = ?')->execute([json_encode($propre, JSON_UNESCAPED_UNICODE), $sid]);
             if ($ajouter) {
-                flash($ajoutees ? $ajoutees . ' place' . ($ajoutees > 1 ? 's' : '') . ' ajoutée' . ($ajoutees > 1 ? 's' : '') . ' à la salle, en bas du plan : « Disposer les places » pour la mettre où vous voulez.'
+                flash($ajoutees ? $ajoutees . ' place' . ($ajoutees > 1 ? 's' : '') . ' ajoutée' . ($ajoutees > 1 ? 's' : '') . ' à la salle, en bas du plan : « Places → Déplacer » pour la mettre où vous voulez.'
                     : 'Plus de case libre dans la salle : agrandissez-la (Modifier la salle).', $ajoutees ? 'ok' : 'err');
             }
             if (($p['reponse'] ?? '') === 'json') {   // déplacement à la souris : la page reste ouverte
