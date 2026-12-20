@@ -2728,6 +2728,9 @@ window.PlanSalle = (function () {
       var table = creer('ul', 'fiche-ilot-eleves');
       gens.forEach(function (x) {
         var e = x.e, st = e.stats || {}, tr = creer('li', estConnecte(d, e.id) ? 'connecte' : ''), c1 = creer('div', 'fiche-ilot-qui');
+        var ph = creer('span', 'fiche-ilot-photo'), vis = photo(d.classe, e.numero);
+        if (vis && cn && cn.styleVisage) cn.styleVisage(ph, vis, 36 / vis.l, 36, 36);
+        else ph.textContent = String(nomDe(e)).replace(/^n°\s*/, '').replace(/[^A-Za-zÀ-ÿ0-9]/g, '').slice(0, 2);
         var pt = creer('span', estConnecte(d, e.id) ? 'pastille-connecte' : 'pastille-deconnecte');
         pt.title = estConnecte(d, e.id) ? 'Connecté en ce moment' : 'Pas connecté';
         c1.append(pt, ' ', creer('span', 'fiche-ilot-nom', nomDe(e)));
@@ -2752,11 +2755,79 @@ window.PlanSalle = (function () {
         }
         var c4 = creer('div', 'fiche-ilot-quand', estConnecte(d, e.id) ? 'connecté' : st.derniere ? 'vu ' + dateCourte(st.derniere) : 'jamais vu');
         c4.title = 'Dernière activité dans une application';
-        tr.append(c1, c4, c2, c3);
+        var bd = creer('button', 'fiche-ilot-deplacer', '⇄');
+        bd.type = 'button';
+        bd.title = 'Changer ' + nomDe(e) + ' d’îlot';
+        bd.setAttribute('aria-label', bd.title);
+        bd.setAttribute('aria-expanded', 'false');
+        bd.addEventListener('click', function () { choixIlot(tr, bd, e); });
+        c4.prepend(bd);
+        tr.append(ph, c1, c4, c2, c3);
         table.appendChild(tr);
       });
       corps.appendChild(table);
     } else corps.appendChild(creer('p', 'discret', 'Personne n’est assis sur cet îlot.'));
+    var outils = creer('p', 'fiche-ilot-outils'), bg = creer('button', 'petit secondaire', '⇄ Déplacer des élèves sur le plan');
+    bg.type = 'button';
+    bg.title = 'Glisser un élève sur une autre place de la vue 3D : il change d’îlot (et d’équipe)';
+    bg.addEventListener('click', function () { fiche.hidden = true; d._deplacer = true; redessiner(); });
+    outils.append(bg);
+    corps.appendChild(outils);
+
+    /** Sous la ligne d'un élève : les autres îlots (places libres), puis, pour un îlot complet, avec qui échanger. */
+    function choixIlot(li, bouton, e) {
+      var ouvert = li.querySelector('.fiche-ilot-choix');
+      corps.querySelectorAll('.fiche-ilot-choix').forEach(function (x) { x.remove(); });
+      corps.querySelectorAll('.fiche-ilot-deplacer').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); });
+      if (ouvert) return;
+      bouton.setAttribute('aria-expanded', 'true');
+      var boite = creer('div', 'fiche-ilot-choix');
+      li.appendChild(boite);
+      var numeros = [];
+      Object.keys(ilp.places).forEach(function (pl) { var m = ilp.places[pl]; if (m > 0 && numeros.indexOf(m) < 0) numeros.push(m); });
+      numeros.sort(function (a, b) { return a - b; });
+      function libres(m) { return Object.keys(ilp.places).filter(function (pl) { return ilp.places[pl] === m && !carte[pl]; }); }
+      function envoyer(place, b) {
+        boite.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        b.classList.add('en-cours');
+        deplacerEleveIlot(d, carte, e.id, place, function () { redessiner(); ficheIlot(svg, d, carte, n, redessiner); }, function (msg) {
+          boite.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
+          b.classList.remove('en-cours');
+          boite.appendChild(creer('p', 'fiche-ilot-erreur', msg));
+        });
+      }
+      function etape1() {
+        boite.replaceChildren(creer('span', 'fiche-ilot-choix-titre', 'Vers l’îlot :'));
+        numeros.filter(function (m) { return m !== n; }).forEach(function (m) {
+          var l = libres(m), b = creer('button', 'fiche-ilot-vers');
+          b.type = 'button';
+          var pa = creer('span', 'fiche-ilot-pastille', String(m));
+          pa.style.background = couleurIlot(m);
+          b.append(pa, creer('span', 'fiche-ilot-vers-texte', l.length ? l.length + ' place' + (l.length > 1 ? 's' : '') + ' libre' + (l.length > 1 ? 's' : '') : 'complet · échanger'));
+          b.addEventListener('click', function () { if (l.length) envoyer(l[0], b); else etape2(m); });
+          boite.appendChild(b);
+        });
+        if (numeros.length < 2) boite.appendChild(creer('span', 'discret', 'Il n’y a pas d’autre îlot dans cette salle.'));
+      }
+      function etape2(m) {
+        boite.replaceChildren(creer('span', 'fiche-ilot-choix-titre', 'Échanger avec :'));
+        Object.keys(ilp.places).filter(function (pl) { return ilp.places[pl] === m && carte[pl]; }).forEach(function (pl) {
+          var x = eleveDe(carte[pl]);
+          if (!x) return;
+          var b = creer('button', 'fiche-ilot-vers'), v = creer('span', 'fiche-ilot-photo petite'), vx = photo(d.classe, x.numero);
+          b.type = 'button';
+          if (vx && cn && cn.styleVisage) cn.styleVisage(v, vx, 24 / vx.l, 24, 24); else v.textContent = String(x.numero);
+          b.append(v, creer('span', 'fiche-ilot-vers-texte', nomDe(x)));
+          b.addEventListener('click', function () { envoyer(pl, b); });
+          boite.appendChild(b);
+        });
+        var r = creer('button', 'fiche-ilot-vers retour', '← Autre îlot');
+        r.type = 'button';
+        r.addEventListener('click', etape1);
+        boite.appendChild(r);
+      }
+      etape1();
+    }
     if (!q) {
       corps.appendChild(creer('p', 'discret', pi ? 'Pas d’équipe formée sur cet îlot : pas de parcours en équipe à suivre.' : 'Pas d’équipe dans cette classe : pas de parcours en équipe à suivre.'));
       corps.appendChild(lienClasse());
@@ -2811,6 +2882,55 @@ window.PlanSalle = (function () {
       x.appendChild(l);
       return x;
     }
+  }
+
+  /**
+   * Déplace un élève sur une place (prise : les deux échangent) ; s'il change d'îlot, il rejoint l'équipe de l'îlot
+   * d'arrivée. Enregistré dans le plan en cours de la classe (action deplacer_eleve_ilot), puis appliqué à la carte affichée.
+   */
+  function deplacerEleveIlot(d, carte, idEleve, place, ensuite, erreur) {
+    var ilp = ilotsDuPlan(d.plan), depart = Object.keys(carte).find(function (k) { return carte[k] === idEleve; }) || null;
+    var nv = ilp.places[place] || 0, nd = depart ? (ilp.places[depart] || 0) : 0;
+    var q = nv > 0 && nv !== nd ? equipeIlot(d, carte, nv) : null;
+    var fd = new FormData();
+    fd.append('csrf', d.csrf || (d.parcours_ilots && d.parcours_ilots.csrf) || '');
+    fd.append('action', 'deplacer_eleve_ilot');
+    fd.append('classe_id', d.classe_id);
+    fd.append('groupe_id', d.groupe_id || 0);
+    fd.append('salle_id', d.salle_id);
+    fd.append('eleve_id', idEleve);
+    fd.append('place', place);
+    fd.append('equipe', q ? q.cle.slice(1) : 0);
+    fetch('./', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rep) {
+        if (!rep || !rep.ok) throw new Error(rep && rep.erreur || 'non enregistré');
+        var autre = carte[place];
+        if (depart) delete carte[depart];
+        carte[place] = idEleve;
+        if (autre && autre !== idEleve && depart) carte[depart] = autre;
+        d.parcours_ilots = rep.parcours_ilots;
+        ensuite();
+      })
+      .catch(function (err) { if (erreur) erreur('Déplacement non enregistré (' + (err && err.message || 'erreur') + ').'); });
+  }
+
+  /** Mode « Déplacer des élèves » de l'accueil : un bandeau sur la vue 3D, tant qu'il est actif. */
+  function bandeauDeplacer(svg, d, rendre) {
+    var conteneur = svg._conteneurTrois;
+    if (!conteneur) return;
+    var b = conteneur.querySelector(':scope > .bandeau-deplacer');
+    if (!d._deplacer) { if (b) b.remove(); return; }
+    if (!b) {
+      b = creer('div', 'bandeau-deplacer');
+      var fin = creer('button', 'petit', 'Terminer');
+      fin.type = 'button';
+      fin.addEventListener('click', function () { d._deplacer = false; rendre(); });
+      b.append(creer('span', 'bandeau-deplacer-texte'), fin);
+      conteneur.appendChild(b);
+    }
+    b.querySelector('.bandeau-deplacer-texte').textContent = d._messageDeplacer
+      || '⇄ Glissez un élève sur une autre place (prise : ils échangent). Il rejoint l’équipe de l’îlot.';
   }
 
   /** Valide (ou annule) une étape pour l'équipe : même action que la page Dossiers de projet, sans quitter l'accueil. */
@@ -4869,11 +4989,20 @@ window.PlanSalle = (function () {
             return classe.concat(classe.length && plateforme.length ? ['|'] : [], plateforme);
           },
           surClic: function (idPlace) {
-            var cn = window.CentraleNoms, e = carte[idPlace] && eleve(carte[idPlace]);
+            if (!carte[idPlace]) return;   // mode Déplacer : les places vides se visent aussi, sans fiche
             ficheEleve(svg, d, carte, idPlace);
           },
+          // mode « Déplacer des élèves » (bouton de la fiche d'un îlot) : glisser un élève sur une autre place
+          surGlisser: d._deplacer ? function (de, vers) {
+            if (!carte[de] || de === vers) return;
+            d._messageDeplacer = 'Enregistrement…';
+            rendre();
+            deplacerEleveIlot(d, carte, carte[de], vers, function () { d._messageDeplacer = ''; rendre(); }, function (msg) { d._messageDeplacer = msg; rendre(); });
+          } : null,
+          peutGlisser: d._deplacer ? function (idPlace) { return !!carte[idPlace]; } : null,
         },
       });
+      bandeauDeplacer(svg, d, rendre);
     }
     // Un aperçu caché (réserve de l'accueil, panneau fermé) ne se redessine pas : il est seulement marqué « à refaire »
     // et se redessine quand il réapparaît. Sans cela, chaque changement de classe reconstruisait toutes les salles 3D déjà vues.

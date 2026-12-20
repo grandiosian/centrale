@@ -210,6 +210,73 @@ function eleves_connectes(int $classe_id): array
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
+/**
+ * Accueil : un élève change de place (glissé sur la vue 3D, ou « ⇄ » dans la fiche d'un îlot). Si la place est prise,
+ * les deux élèves échangent leurs places. Plan en cours de la classe (table placements) ; equipe > 0 : l'élève rejoint
+ * cette équipe (celle de l'îlot d'arrivée), rôle à redonner ; l'élève échangé, s'il était de cette équipe, prend
+ * l'ancienne équipe du premier. Réponse JSON : { ok, parcours_ilots } (équipes à jour pour la fiche de l'îlot).
+ */
+function deplacer_eleve_ilot(): never
+{
+    $pdo = db();
+    $cid = (int) ($_POST['classe_id'] ?? 0);
+    $gid = (int) ($_POST['groupe_id'] ?? 0);
+    $sid = (int) ($_POST['salle_id'] ?? 0);
+    $eid = (int) ($_POST['eleve_id'] ?? 0);
+    $place = (string) ($_POST['place'] ?? '');
+    $equipe = (int) ($_POST['equipe'] ?? 0);
+    $repondre = function (array $r): never {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($r);
+        exit;
+    };
+    $st = $pdo->prepare('SELECT id, equipe_id FROM eleves WHERE id = ? AND classe_id = ?');
+    $st->execute([$eid, $cid]);
+    $eleve = $st->fetch();
+    $st = $pdo->prepare('SELECT * FROM salles WHERE id = ?');
+    $st->execute([$sid]);
+    $salle = $st->fetch();
+    $places = $salle ? array_map('strval', array_column(array_filter(plan_de($salle)['objets'], fn($o) => in_array($o['type'], TYPES_PLACES, true)), 'id')) : [];
+    if (!$eleve || !in_array($place, $places, true) || !salle_compatible($pdo, $cid, $sid)) {
+        $repondre(['ok' => false, 'erreur' => 'Élève ou place inconnus.']);
+    }
+    if ($equipe) {
+        $st = $pdo->prepare('SELECT id FROM equipes WHERE id = ? AND classe_id = ? AND archivee = 0');
+        $st->execute([$equipe, $cid]);
+        $equipe = (int) $st->fetchColumn();
+    }
+    $st = $pdo->prepare('SELECT place, eleve_id FROM placements WHERE classe_id = ? AND groupe_id = ? AND salle_id = ?');
+    $st->execute([$cid, $gid, $sid]);
+    $carte = [];
+    foreach ($st->fetchAll() as $r) {
+        $carte[(string) $r['place']] = (int) $r['eleve_id'];
+    }
+    $depart = array_search($eid, $carte, true);
+    $autre = $carte[$place] ?? null;
+    $pdo->beginTransaction();
+    $suppr = $pdo->prepare('DELETE FROM placements WHERE classe_id = ? AND groupe_id = ? AND salle_id = ? AND place = ?');
+    $ins = $pdo->prepare('INSERT INTO placements (classe_id, groupe_id, salle_id, place, eleve_id) VALUES (?, ?, ?, ?, ?)');
+    $suppr->execute([$cid, $gid, $sid, $place]);
+    if ($depart !== false) {
+        $suppr->execute([$cid, $gid, $sid, (string) $depart]);
+    }
+    $ins->execute([$cid, $gid, $sid, $place, $eid]);
+    if ($autre && $autre !== $eid && $depart !== false) {
+        $ins->execute([$cid, $gid, $sid, (string) $depart, $autre]);
+    }
+    $ancienne = (int) ($eleve['equipe_id'] ?? 0);
+    if ($equipe && $equipe !== $ancienne) {
+        $pdo->prepare("UPDATE eleves SET equipe_id = ?, role_equipe = '' WHERE id = ?")->execute([$equipe, $eid]);
+        if ($autre && $autre !== $eid) {   // l'élève échangé quitte l'équipe d'arrivée pour celle du premier
+            $pdo->prepare("UPDATE eleves SET equipe_id = ?, role_equipe = '' WHERE id = ? AND classe_id = ? AND equipe_id = ?")
+                ->execute([$ancienne ?: null, $autre, $cid, $equipe]);
+        }
+    }
+    $pdo->commit();
+    $repondre(['ok' => true, 'echange' => $autre && $autre !== $eid ? $autre : null, 'parcours_ilots' => parcours_ilots_classe($cid)]);
+}
+
 /** ?p=connectes&classes=3,8 : élèves connectés de ces classes, pour le plan de l'accueil (rafraîchi toutes les 30 s). */
 function envoyer_eleves_connectes(): never
 {
@@ -274,6 +341,7 @@ function donnees_plan_seance(array $s, bool $exiger_placement = true): ?array
         'stats_classe' => statistiques_classe($classe_id)['classe'] ?? null,
         'fiche'     => fiche_en_cours($classe_id, $groupe_id),
         'parcours_ilots' => parcours_ilots_classe($classe_id),
+        'csrf'      => $_SESSION['csrf'] ?? '',   // déplacer un élève d'un îlot à l'autre depuis l'accueil
         'connectes' => eleves_connectes($classe_id),   // élèves connectés en ce moment (rafraîchi par ?p=connectes)   // parcours en équipe, suivis par îlot sur le plan   // atelier papier (FicheStudio) : présentation et correction
         // séance de l'appel (absences, retards) : le cours, s'il est connu ; sinon la journée (choisi dans le navigateur)
         'seance'    => isset($s['date'], $s['debut']) ? ['cle' => $s['date'] . ' ' . $s['debut'],
@@ -419,6 +487,9 @@ function fiche_en_cours(int $classe_id, int $groupe_id): array
 /** Actions de l'accueil : associer une version papier (document FicheStudio) à un atelier. */
 function action_accueil(string $action): void
 {
+    if ($action === 'deplacer_eleve_ilot') {
+        deplacer_eleve_ilot();
+    }
     if ($action !== 'associer_fiche_atelier') {
         return;
     }
