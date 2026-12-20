@@ -655,7 +655,7 @@ window.PlanSalle3D = (function () {
   /* ---------- Îlots (travail en équipe) : un tapis de couleur au sol sous les tables de l'îlot, et une étiquette
      « Îlot n » (avec l'étape de son équipe) qui s'ouvre au clic (opts.surIlot). plan.ilots : [{ n, x1, y1, x2, y2, couleur,
      texte, sous, alerte }] dans le repère de la salle. ---------- */
-  function carteIlot(il, quand) {
+  function carteIlot(il, quand, rayon) {
     var mesure = document.createElement('canvas').getContext('2d'), f1 = 30, f2 = 22;
     mesure.font = '700 ' + f1 + 'px system-ui, sans-serif';
     var l1 = mesure.measureText(il.texte).width, l2 = 0;
@@ -666,8 +666,9 @@ window.PlanSalle3D = (function () {
     var W = Math.ceil(Math.max(l1 + lc, l2) + 34 + dx);
     var cv = document.createElement('canvas'), g = cv.getContext('2d');
     cv.width = W; cv.height = H;
-    g.fillStyle = il.couleur; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.fill();
-    g.strokeStyle = il.alerte ? '#ffd43b' : 'rgba(255,255,255,0.9)'; g.lineWidth = il.alerte ? 6 : 3; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.stroke();
+    var rc = rayon === undefined ? 18 : rayon;   // coins : arrondis (étiquette debout) ou presque droits (languette au sol)
+    g.fillStyle = il.couleur; rectArrondi(g, 2, 2, W - 4, H - 4, rc); g.fill();
+    g.strokeStyle = il.alerte ? '#ffd43b' : 'rgba(255,255,255,0.9)'; g.lineWidth = il.alerte ? 6 : 3; rectArrondi(g, 2, 2, W - 4, H - 4, rc); g.stroke();
     if (tl) dessinerLogo(g, il.logo, 14, 10, tl, quand);
     g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '700 ' + f1 + 'px system-ui, sans-serif'; g.fillText(il.texte, (W + dx - lc) / 2, il.sous ? 26 : H / 2);
@@ -680,90 +681,74 @@ window.PlanSalle3D = (function () {
     return { tex: texture(cv, 1, 1), w: W * ECHELLE * 2, h: H * ECHELLE * 2 };
   }
   /*
-   * Les étiquettes d'îlot sont posées à plat au sol, HORS de la salle, à une place FIXE : devant le bord le plus proche de
-   * leur îlot, écartées pour ne pas se chevaucher (calculé une fois, dans ilots3d). Quand on pivote, elles ne changent pas
-   * de place : elles tournent seulement sur elles-mêmes, en douceur, pour rester lisibles (placerIlots). Elles restent
-   * visibles derrière un mur du fond (pas de test de profondeur). Un trait de la couleur de l'îlot les relie à son tapis.
+   * Étiquette d'îlot = une LANGUETTE rectangulaire collée à un côté du tapis de l'îlot, à plat sur le sol et dans l'axe des
+   * tables (elle ne tourne pas avec la vue). Le côté et la position le long du côté sont choisis une fois (ilots3d) : de
+   * préférence le côté tourné vers la caméra de départ, sans recouvrir meuble, place, autre îlot ni autre languette, et
+   * plus près de son îlot que des autres. Le texte se lit depuis la caméra de départ (son haut vers l'îlot ou à l'opposé).
    */
-  var ECART_ILOT = 0.3;   // du bord de la salle au bord de l'étiquette
+  var MARGE_TAPIS = 0.22, HAUT_LANGUETTE = 0.85;
+  function distTapis(x, z, t) {   // distance d'un point au rectangle d'un tapis (0 dedans)
+    return Math.hypot(x - Math.min(Math.max(x, t.x1), t.x2), z - Math.min(Math.max(z, t.z1), t.z2));
+  }
+  function chevauchement(a, b) {   // surface commune de deux rectangles { x1, z1, x2, z2 }
+    return Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) * Math.max(0, Math.min(a.z2, b.z2) - Math.max(a.z1, b.z1));
+  }
   function ilots3d(scene, st, plan) {
-    st.pickIlots = []; st.etiquettesIlots = []; st.boiteIlots = null;
-    var L = plan.L, H = plan.H;
-    var bords = [
-      { nx: 0, nz: 1, long: L, pos: function (t) { return [t, H]; }, dist: function (b) { return H - b.y2; }, t: function (b) { return (b.x1 + b.x2) / 2; } },
-      { nx: 0, nz: -1, long: L, pos: function (t) { return [t, 0]; }, dist: function (b) { return b.y1; }, t: function (b) { return (b.x1 + b.x2) / 2; } },
-      { nx: 1, nz: 0, long: H, pos: function (t) { return [L, t]; }, dist: function (b) { return L - b.x2; }, t: function (b) { return (b.y1 + b.y2) / 2; } },
-      { nx: -1, nz: 0, long: H, pos: function (t) { return [0, t]; }, dist: function (b) { return b.x1; }, t: function (b) { return (b.y1 + b.y2) / 2; } },
-    ];
-    bords.forEach(function (b) { b.items = []; });
+    st.pickIlots = []; st.etiquettesIlots = [];
+    var L = plan.L, H = plan.H, m = MARGE_TAPIS;
+    var objets = plan.objets.filter(function (it) { return it.obj.type !== 'porte' && it.obj.type !== 'fenetre'; })
+      .map(function (it) { return { x1: it.rect.x, z1: it.rect.y, x2: it.rect.x + it.rect.w, z2: it.rect.y + it.rect.h }; });
+    var tapisRects = (plan.ilots || []).map(function (il) { return { n: il.n, x1: il.x1 - m, z1: il.y1 - m, x2: il.x2 + m, z2: il.y2 + m }; });
+    var posees = [];
+    // caméra de départ (angle du plan, fixe) : le côté qu'elle voit est préféré, et le texte se lit depuis elle
+    var azd = ((plan.angle || 0) * Math.PI / 180) + Math.PI / 4, vx = Math.sin(azd), vz = Math.cos(azd);
     (plan.ilots || []).forEach(function (il) {
-      var m = 0.22, w = il.x2 - il.x1 + 2 * m, d = il.y2 - il.y1 + 2 * m;
-      var tapis = surface(scene, (il.x1 + il.x2) / 2, (il.y1 + il.y2) / 2, w, d,
+      var t = tapisRects.filter(function (x) { return x.n === il.n; })[0];
+      var tapis = surface(scene, (t.x1 + t.x2) / 2, (t.z1 + t.z2) / 2, t.x2 - t.x1, t.z2 - t.z1,
         new THREE.MeshBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }), 0.008);
       tapis.receiveShadow = false;
-      var c = carteIlot(il, st.opts.quand), k = 0.95;
+      var c = carteIlot(il, st.opts.quand, 4), lh = HAUT_LANGUETTE * (il.sous ? 1.45 : 1), lw = c.w * lh / c.h;
+      // les quatre côtés du tapis : normale vers l'extérieur ; la languette s'y colle (largeur lw le long du côté, profondeur lh)
+      var meilleur = null;
+      [[0, 1], [0, -1], [1, 0], [-1, 0]].forEach(function (nrm) {
+        var horiz = nrm[1] !== 0, lo = horiz ? t.x1 : t.z1, hi = horiz ? t.x2 : t.z2;
+        var face = nrm[0] * vx + nrm[1] * vz;   // > 0 : côté vu par la caméra de départ
+        for (var f = 0; f <= 1.0001; f += 0.1) {   // position le long du côté (centrée, puis glissée)
+          var centre = lo + lw / 2 + (hi - lo - lw) * f;
+          var px = horiz ? centre : (nrm[0] > 0 ? t.x2 + lh / 2 : t.x1 - lh / 2);
+          var pz = horiz ? (nrm[1] > 0 ? t.z2 + lh / 2 : t.z1 - lh / 2) : centre;
+          var hw = (horiz ? lw : lh) / 2, hd = (horiz ? lh : lw) / 2;
+          var boite = { x1: px - hw, z1: pz - hd, x2: px + hw, z2: pz + hd }, gene = 0;
+          var dehors = Math.max(0, -boite.x1) + Math.max(0, boite.x2 - L) + Math.max(0, -boite.z1) + Math.max(0, boite.z2 - H);
+          objets.forEach(function (o) { gene += chevauchement(boite, o) * 3; });
+          tapisRects.forEach(function (o) { if (o.n !== il.n) gene += chevauchement(boite, o) * 2; });
+          posees.forEach(function (o) { gene += chevauchement(boite, o) * 8; });
+          var soi = distTapis(px, pz, t), ambigu = 0;
+          tapisRects.forEach(function (o) { if (o.n !== il.n) ambigu += Math.max(0, soi + 0.3 - distTapis(px, pz, o)); });
+          var score = gene * 10 + dehors * 20 + ambigu * 4 + (1 - face) * 0.6 + Math.abs(f - 0.5) * 0.3;
+          if (!meilleur || score < meilleur.score) meilleur = { score: score, x: px, z: pz, boite: boite, nrm: nrm, horiz: horiz };
+        }
+      });
+      posees.push(meilleur.boite);
       var groupe = new THREE.Group();
-      var plaque = new THREE.Mesh(new THREE.PlaneGeometry(c.w * k, c.h * k),
+      var plaque = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh),
         new THREE.MeshBasicMaterial({ map: c.tex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
       plaque.rotation.x = -Math.PI / 2;
-      plaque.renderOrder = 4;
+      plaque.renderOrder = 4;   // au-dessus des étiquettes des élèves au repos (1, 2) ; l'élève survolé (10) passe devant
       plaque.userData.ilot = il.n;
       groupe.add(plaque);
-      groupe.position.y = 0.02;
+      groupe.position.set(meilleur.x, 0.02, meilleur.z);
+      // dans l'axe du côté (le texte le long du côté) ; son haut vers l'îlot ou à l'opposé : celui des deux qui s'éloigne de la caméra
+      var haut = (meilleur.nrm[0] * vx + meilleur.nrm[1] * vz) >= 0 ? [-meilleur.nrm[0], -meilleur.nrm[1]] : meilleur.nrm;
+      groupe.rotation.y = Math.atan2(-haut[0], -haut[1]);
       scene.add(groupe);
-      var trait = new THREE.Line(new THREE.BufferGeometry(),
-        new THREE.LineBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.45, toneMapped: false }));
-      trait.renderOrder = 3;
-      scene.add(trait);
       st.pickIlots.push(plaque);
-      // r : rayon de l'étiquette (demi-diagonale) : quelle que soit sa rotation, elle tient dans ce cercle
-      var e = { il: il, groupe: groupe, plaque: plaque, trait: trait, tapis: tapis, r: Math.hypot(c.w * k, c.h * k) / 2 };
-      st.etiquettesIlots.push(e);
-      var bord = null;
-      bords.forEach(function (b) { if (!bord || b.dist(il) < bord.dist(il)) bord = b; });
-      bord.items.push({ e: e, t: bord.t(il) });
+      st.etiquettesIlots.push({ il: il, groupe: groupe, plaque: plaque, tapis: tapis });
     });
-    var bx1 = 0, bz1 = 0, bx2 = L, bz2 = H;
-    bords.forEach(function (b) {
-      var items = b.items.sort(function (x, y) { return x.t - y.t; }), gap = 0.12;
-      for (var i = 1; i < items.length; i++) {   // écarter les voisines
-        var min = items[i - 1].t + items[i - 1].e.r + items[i].e.r + gap;
-        if (items[i].t < min) items[i].t = min;
-      }
-      if (items.length) {   // recentrer si le groupe dépasse le bord (un peu au-delà des coins, c'est permis)
-        var debut = items[0].t - items[0].e.r, fin = items[items.length - 1].t + items[items.length - 1].e.r;
-        var dep = fin > b.long + 0.8 ? fin - b.long - 0.8 : 0;
-        dep = Math.min(dep, debut + 0.8);
-        if (dep > 0) items.forEach(function (x) { x.t -= dep; });
-      }
-      items.forEach(function (x) {
-        var e = x.e, p = b.pos(x.t), d = ECART_ILOT + e.r;
-        e.nx = b.nx; e.nz = b.nz;   // bord de l'étiquette : estompée quand il passe derrière un mur
-        e.groupe.position.x = p[0] + b.nx * d;
-        e.groupe.position.z = p[1] + b.nz * d;
-        bx1 = Math.min(bx1, e.groupe.position.x - e.r); bx2 = Math.max(bx2, e.groupe.position.x + e.r);
-        bz1 = Math.min(bz1, e.groupe.position.z - e.r); bz2 = Math.max(bz2, e.groupe.position.z + e.r);
-        var il = e.il, ax = p[0] + b.nx * ECART_ILOT, az = p[1] + b.nz * ECART_ILOT;
-        var cx = Math.min(Math.max(ax, il.x1 - 0.22), il.x2 + 0.22), cz = Math.min(Math.max(az, il.y1 - 0.22), il.y2 + 0.22);
-        e.trait.geometry.setFromPoints([new THREE.Vector3(ax, 0.015, az), new THREE.Vector3(cx, 0.015, cz)]);
-      });
-    });
-    if (st.etiquettesIlots.length) st.boiteIlots = { x1: bx1, z1: bz1, x2: bx2, z2: bz2 };   // cadrage de la vue
   }
 
-  /** Les étiquettes d'îlot tournent sur elles-mêmes avec la vue (le haut du texte à l'opposé de la caméra) : sans saut. */
-  function placerIlots(st) {
-    var liste = st.etiquettesIlots;
-    if (!liste || !liste.length) return;
-    var cam = st.camera.position, L = st.plan.L, H = st.plan.H, vx = cam.x - L / 2, vz = cam.z - H / 2, angle = Math.atan2(vx, vz);
-    var n = Math.hypot(vx, vz) || 1;
-    liste.forEach(function (e) {
-      e.groupe.rotation.y = angle;
-      // bord tourné vers la caméra : pleine ; derrière un mur du fond : estompée, en douceur pendant la rotation
-      var face = (e.nx * vx + e.nz * vz) / n;
-      e.plaque.material.opacity = 0.45 + 0.55 * Math.min(1, Math.max(0, (face + 0.25) / 0.5));
-    });
-  }
+  /** Les languettes d'îlot restent dans l'axe des tables : rien à faire quand la vue tourne. */
+  function placerIlots() {}
 
   /** Îlot survolé : son étiquette grandit un peu et son tapis se fonce. */
   function survolIlot(st, n) {
@@ -771,9 +756,8 @@ window.PlanSalle3D = (function () {
     st.ilotSurvole = n;
     (st.etiquettesIlots || []).forEach(function (e) {
       var actif = e.il.n === n;
-      e.groupe.scale.setScalar(actif ? 1.15 : 1);
+      e.groupe.scale.setScalar(actif ? 1.08 : 1);
       e.tapis.material.opacity = actif ? 0.5 : 0.28;
-      e.trait.material.opacity = actif ? 1 : 0.45;   // discret, sauf l'îlot survolé
     });
     return true;
   }
@@ -1359,9 +1343,7 @@ window.PlanSalle3D = (function () {
     // la salle, murs compris, est centrée dans la vue ; le cadre s'élargit s'il faut la voir en entier (écran étroit)
     st.camera.updateMatrixWorld(true);
     var min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
-    // la vue garde aussi les étiquettes d'îlot posées au sol autour de la salle (st.boiteIlots, calculée par ilots3d)
-    var bi = st.boiteIlots, xs = bi ? [bi.x1, bi.x2] : [0, L], zs = bi ? [bi.z1, bi.z2] : [0, H];
-    xs.forEach(function (x) { [0, MURS].forEach(function (y) { zs.forEach(function (z) {
+    [0, L].forEach(function (x) { [0, MURS].forEach(function (y) { [0, H].forEach(function (z) {
       var p = new THREE.Vector3(x, y, z).applyMatrix4(st.camera.matrixWorldInverse);
       min.x = Math.min(min.x, p.x); max.x = Math.max(max.x, p.x);
       min.y = Math.min(min.y, p.y); max.y = Math.max(max.y, p.y);
