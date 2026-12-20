@@ -3070,3 +3070,8 @@ main.secours { max-width: 820px; }
 .fiche-ilot-etapes .a-valider { background: color-mix(in srgb, #ffd43b 22%, transparent); border-radius: 6px; padding: 2px 4px; }
 .fiche-ilot-alerte { font-size: .8rem; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, #ffd43b 35%, transparent); }
 .fiche-ilot-pied { margin-top: 12px !important; padding-top: 10px; border-top: 1px solid var(--bord); }
+.fiche-ilot-autre { font-size: .8rem; color: #9a6324; }
+.fiche-ilot-atelier { font-size: .9rem; color: var(--doux); }
+/* Accueil : la fiche d'un élève ou d'un îlot couvre toute la vue, sous les colonnes de widgets (z-index 5) */
+.dash-vue > .fiche-trois { z-index: 4; border-radius: 0; }
+.pastille-connecte { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2fb344; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.15); vertical-align: middle; }

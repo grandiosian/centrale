@@ -195,6 +195,36 @@ function couleurs_pastille(array $classe, string $salle = ''): array
     ];
 }
 
+/** Délai sans nouvelle d'une session après lequel l'élève n'est plus montré « connecté » (les applications appellent chaque minute). */
+const CONNECTE_DELAI = 180;
+
+/**
+ * Élèves d'une classe connectés en ce moment : une session ouverte qui a parlé à la Centrale depuis CONNECTE_DELAI
+ * (sessions d'essai de l'enseignant exclues). Un élève peut avoir plusieurs postes ; il compte une fois.
+ */
+function eleves_connectes(int $classe_id): array
+{
+    $st = db()->prepare('SELECT DISTINCT s.eleve_id FROM sessions s JOIN eleves e ON e.id = s.eleve_id
+                         WHERE e.classe_id = ? AND s.expire >= ? AND s.vu >= ? AND s.essai = 0');
+    $st->execute([$classe_id, time(), time() - CONNECTE_DELAI]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** ?p=connectes&classes=3,8 : élèves connectés de ces classes, pour le plan de l'accueil (rafraîchi toutes les 30 s). */
+function envoyer_eleves_connectes(): never
+{
+    $res = [];
+    foreach (array_slice(array_unique(array_map('intval', explode(',', (string) ($_GET['classes'] ?? '')))), 0, 40) as $cid) {
+        if ($cid > 0) {
+            $res[$cid] = eleves_connectes($cid);
+        }
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => true, 'connectes' => (object) $res]);
+    exit;
+}
+
 /**
  * Données d'un plan de classe (salle + élèves placés) pour une séance, ou null si pas de salle.
  * $exiger_placement = false : renvoie quand même la salle (pièce) si aucun élève n'y est placé (simulation).
@@ -243,7 +273,8 @@ function donnees_plan_seance(array $s, bool $exiger_placement = true): ?array
         'groupe_id' => $groupe_id,
         'stats_classe' => statistiques_classe($classe_id)['classe'] ?? null,
         'fiche'     => fiche_en_cours($classe_id, $groupe_id),
-        'parcours_ilots' => parcours_ilots_classe($classe_id),   // parcours en équipe, suivis par îlot sur le plan   // atelier papier (FicheStudio) : présentation et correction
+        'parcours_ilots' => parcours_ilots_classe($classe_id),
+        'connectes' => eleves_connectes($classe_id),   // élèves connectés en ce moment (rafraîchi par ?p=connectes)   // parcours en équipe, suivis par îlot sur le plan   // atelier papier (FicheStudio) : présentation et correction
         // séance de l'appel (absences, retards) : le cours, s'il est connu ; sinon la journée (choisi dans le navigateur)
         'seance'    => isset($s['date'], $s['debut']) ? ['cle' => $s['date'] . ' ' . $s['debut'],
             'libelle' => 'cours de ' . $s['debut'] . ($s['date'] !== aujourd_hui() ? ' le ' . date('d/m', (int) strtotime($s['date'])) : '')] : null,

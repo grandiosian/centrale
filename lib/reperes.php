@@ -169,7 +169,10 @@ function reperes_classe(int $classe_id): array
     foreach ($eleves as $id => $e) {
         $stats[$id] = ['terminees' => $e['fin'], 'commencees' => $e['commencees'], 'en_cours' => $e['en_cours'],
                        'avancement' => $nb_vues ? (int) round(100 * $e['fin'] / $nb_vues) : null, 'premier_coup' => $e['q'] >= 3 ? (int) round(100 * $e['ok1'] / $e['q']) : null,
-                       'temps' => $e['temps'], 'derniere' => max($e['maj'], (int) $e['dc']) ?: null, 'jours' => count($e['jours'])];
+                       'temps' => $e['temps'], 'derniere' => max($e['maj'], (int) $e['dc']) ?: null, 'jours' => count($e['jours']),
+                       // atelier sur lequel il a travaillé en dernier (3 semaines) : son logo sur le plan de l'accueil s'il diffère de celui de son îlot
+                       'actuel' => ($x = $e['derniere_act']) && $x['maj'] >= time() - 21 * 86400
+                           ? ['app' => $x['app'], 'atelier' => explode('/', $x['activite'])[0], 'titre' => $x['titre']] : null];
     }
     statistiques_classe($classe_id, $stats);
     return $cache[$classe_id] = $res;

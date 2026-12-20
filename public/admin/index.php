@@ -714,6 +714,10 @@ if ($page === 'export') {
     exporter_classe((int) ($_GET['id'] ?? 0));
 }
 
+if ($page === 'connectes') {
+    envoyer_eleves_connectes();   // élèves connectés, pour le plan de l'accueil (lib/admin_accueil.php)
+}
+
 if ($page === 'secours_donnees') {
     envoyer_donnees_secours();   // données du serveur pour la Centrale de secours (lib/admin_secours.php)
 }

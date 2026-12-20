@@ -52,8 +52,8 @@ function creer_session(int $eleve_id): array
     db()->prepare('DELETE FROM sessions WHERE expire < ?')->execute([time()]);
     $jeton = bin2hex(random_bytes(32));
     $expire = time() + DUREE_SESSION;
-    db()->prepare('INSERT INTO sessions (jeton_hash, eleve_id, expire) VALUES (?, ?, ?)')
-        ->execute([hash('sha256', $jeton), $eleve_id, $expire]);
+    db()->prepare('INSERT INTO sessions (jeton_hash, eleve_id, expire, vu) VALUES (?, ?, ?, ?)')
+        ->execute([hash('sha256', $jeton), $eleve_id, $expire, time()]);
     return [$jeton, $expire];
 }
 
@@ -68,7 +68,7 @@ function eleve_connecte(): array
     if ($jeton === '') {
         envoyer_json(401, ['ok' => false, 'erreur' => 'Non connecté.', 'session' => 'absente']);
     }
-    $st = db()->prepare('SELECT e.id, e.etiquette, e.classe_id, e.groupe_id, e.remis_le, c.nom AS classe
+    $st = db()->prepare('SELECT e.id, e.etiquette, e.classe_id, e.groupe_id, e.remis_le, c.nom AS classe, s.vu
                          FROM sessions s
                          JOIN eleves e ON e.id = s.eleve_id
                          JOIN classes c ON c.id = e.classe_id
@@ -80,6 +80,11 @@ function eleve_connecte(): array
     }
     $eleve['id'] = (int) $eleve['id'];
     $eleve['remis_le'] = (int) $eleve['remis_le'];
+    // « connecté » (plan de l'accueil) : l'heure du dernier appel, écrite au plus une fois par minute
+    if (time() - (int) $eleve['vu'] >= 60) {
+        db()->prepare('UPDATE sessions SET vu = ? WHERE jeton_hash = ?')->execute([time(), hash('sha256', $jeton)]);
+    }
+    unset($eleve['vu']);
     return $eleve;
 }
 

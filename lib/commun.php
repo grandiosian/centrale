@@ -408,7 +408,8 @@ function creer_tables(PDO $pdo): void
     // Dernière remise à zéro du travail de l'élève (horodatage) : ce que le navigateur avait gardé d'avant n'est plus accepté
     ajouter_colonne($pdo, 'eleves', 'remis_le', 'INTEGER NOT NULL DEFAULT 0');
     ajouter_colonne($pdo, 'sessions', 'essai', 'INTEGER NOT NULL DEFAULT 0');     // 1 = ouverte par l'enseignant (« Tester à la place d'un élève »)
-    ajouter_colonne($pdo, 'sessions', 'vue', "TEXT NOT NULL DEFAULT ''");          // essai : 'eleve' ou 'enseignant' (interrupteur des applications)
+    ajouter_colonne($pdo, 'sessions', 'vue', "TEXT NOT NULL DEFAULT ''");
+    ajouter_colonne($pdo, 'sessions', 'vu', 'INTEGER NOT NULL DEFAULT 0');   // dernier appel de l'élève (à la minute près) : « connecté » sur le plan de l'accueil          // essai : 'eleve' ou 'enseignant' (interrupteur des applications)
     // Groupes d'une classe (demi-groupes GR1 / GR2…) : un élève appartient à un groupe au plus
     $pdo->exec('CREATE TABLE IF NOT EXISTS groupes (
         id        INTEGER PRIMARY KEY AUTOINCREMENT,

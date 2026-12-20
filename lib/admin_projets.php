@@ -94,7 +94,7 @@ function etats_dossier_json(array $parcours, string $cle): array
  * Parcours en équipe d'une classe, vus par îlot sur le plan de l'accueil : les équipes actuelles (membres, rôles) et, pour
  * chaque parcours en équipe de la classe, l'état de chaque étape de chaque équipe. Le navigateur retrouve l'îlot d'une équipe
  * par la place de ses membres (calcul de PlanSalle.ilots). Parcours ouverts au calendrier d'abord, puis datés, puis les autres.
- * null si la classe n'a pas d'équipe ou pas de parcours en équipe.
+ * null si la classe n'a pas d'équipe (sans parcours en équipe : 'parcours' vide).
  */
 function parcours_ilots_classe(int $classe_id): ?array
 {
@@ -110,10 +110,8 @@ function parcours_ilots_classe(int $classe_id): ?array
         }
     }
     $dispos = disponibilites_progression($classe_id)[APP_PARCOURS] ?? [];
+    // sans parcours en équipe, les équipes sont quand même envoyées (fiche de l'îlot : membres, rôles, connectés)
     $liste = array_values(array_filter(parcours_pour_classe((string) $classe['nom']), fn($p) => $p['mode'] === 'equipe' && $p['etapes']));
-    if (!$liste) {
-        return null;
-    }
     $rang = function (array $p) use ($places, $dispos): int {
         $id = (string) $p['id'];
         return (($dispos[$id]['etat'] ?? '') === 'ouvert' ? 0 : (isset($places[$id]) ? 1 : 2));
@@ -139,6 +137,8 @@ function parcours_ilots_classe(int $classe_id): ?array
         $res['parcours'][] = ['id' => (int) $p['id'], 'nom' => (string) $p['nom'], 'deblocage' => (string) $p['deblocage'],
             'calendrier' => $rang($p) === 0 ? 'ouvert' : ($rang($p) === 1 ? 'date' : ''),
             'etapes' => array_map(fn($e) => (string) ($e['titre'] ?: '') , $p['etapes']),
+            // application et atelier de chaque étape (logo de l'îlot sur le plan de l'accueil)
+            'etapes_app' => array_map(fn($e) => ['app' => (string) $e['app'], 'atelier' => explode('/', (string) $e['activite'])[0]], $p['etapes']),
             'dossiers' => './?p=projets&parcours=' . (int) $p['id'] . '&classe=' . $classe_id, 'etats' => $etats];
     }
     $res['roles'] = array_map(fn($r) => [$r[0], $r[1]], ROLES_EQUIPE);

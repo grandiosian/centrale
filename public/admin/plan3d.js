@@ -31,6 +31,37 @@ window.PlanSalle3D = (function () {
     return im;
   }
 
+  /**
+   * Logos des applications (mêmes dessins que LOGOS_APPS de lib/commun.php, couleurs de la charte en clair) : atelier en cours
+   * d'un îlot ou d'un élève sur le plan de l'accueil. Autre application : pas de logo.
+   */
+  var LOGOS_3D = {
+    netsim: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><path d="M7 20L14 7l7 13z" fill="none" stroke="#4a5b82" stroke-width="2"/>'
+      + '<circle cx="14" cy="7" r="4" fill="#1c3268"/><circle cx="7" cy="20" r="4" fill="#178a4c"/><circle cx="21" cy="20" r="4" fill="#d98a00"/></svg>',
+    etabli3d: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#1d7656" stroke-width="2.4" stroke-linejoin="round">'
+      + '<path d="M16 3 28 9.5v13L16 29 4 22.5v-13z"/><path d="M4 9.5 16 16l12-6.5M16 16v13"/></svg>',
+    technostudio: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2F57A1"/>'
+      + '<path d="M120 176h272M256 176v208" stroke="#fff" stroke-width="28" stroke-linecap="round"/><circle cx="120" cy="176" r="30" fill="#F5C400"/>'
+      + '<circle cx="392" cy="176" r="30" fill="#fff"/><circle cx="256" cy="384" r="34" fill="#fff"/></svg>',
+  };
+  /** Rond vert bordé de blanc : élève connecté en ce moment (plan de l'accueil). */
+  function pastilleConnecte(g, x, y, r) {
+    g.save();
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = '#2fb344'; g.fill();
+    g.lineWidth = Math.max(2, r * 0.35); g.strokeStyle = '#ffffff'; g.stroke();
+    g.restore();
+  }
+  /** Dessine le logo de l'application dans un carré blanc arrondi (x, y : coin, t : côté). Rien si l'image n'est pas encore chargée. */
+  function dessinerLogo(g, app, x, y, t, quand) {
+    if (!LOGOS_3D[app]) return;
+    g.save();   // le texte dessiné ensuite garde sa couleur
+    g.fillStyle = '#ffffff'; rectArrondi(g, x, y, t, t, t * 0.22); g.fill();
+    var im = chargerImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LOGOS_3D[app]), quand);
+    if (im.complete && im.naturalWidth) g.drawImage(im, x + t * 0.12, y + t * 0.12, t * 0.76, t * 0.76);
+    g.restore();
+  }
+
   /** « NOM Prénom » (nom de famille en capitales) : le prénom passe en premier. */
   function decouper(texte) {
     var mots = String(texte).trim().split(/\s+/), i = 0;
@@ -46,7 +77,7 @@ window.PlanSalle3D = (function () {
    * grand : au survol, photo et prénom un peu plus gros, et le nom de famille s'ajoute en petit.
    * Renvoie la texture et la taille de la carte en unités 3D.
    */
-  function carteEtiquette(visage, texte, quand, grand) {
+  function carteEtiquette(visage, texte, quand, grand, logo, connecte) {
     var mots = decouper(texte);
     var avecNom = !!mots.nom && (grand || !visage);   // le nom de famille est dessous, plus petit que le prénom
     // au repos : petite photo, prénom ; au survol : grande photo, prénom plus grand, nom en dessous
@@ -56,7 +87,8 @@ window.PlanSalle3D = (function () {
     mesure.font = '700 ' + fPrenom + 'px system-ui, sans-serif';
     var lp = mesure.measureText(mots.prenom).width, ln = 0;
     if (avecNom) { mesure.font = '600 ' + fNom + 'px system-ui, sans-serif'; ln = mesure.measureText(mots.nom).width; }
-    var W = Math.ceil(Math.max(lp, ln, visage ? 2 * R : 0) + 36);
+    var tl = logo && LOGOS_3D[logo] ? Math.round(fPrenom * 1.05) : 0;   // logo de l'atelier de l'élève, à gauche du prénom
+    var W = Math.ceil(Math.max(lp + (tl ? tl + 8 : 0), ln, visage ? 2 * R : 0) + 36);
     var haut = visage ? 2 * R + 12 : 4;
     var barre = avecNom ? Math.round(fPrenom * 1.2 + fNom * 1.3 + 10) : Math.round(fPrenom * 1.3);
     var H = haut + barre + 4;
@@ -79,7 +111,10 @@ window.PlanSalle3D = (function () {
     g.strokeStyle = '#1f5f8b'; g.lineWidth = 4; rectArrondi(g, 2, haut, W - 4, barre, rayon); g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#14284b'; g.font = '700 ' + fPrenom + 'px system-ui, sans-serif';
-    g.fillText(mots.prenom, W / 2, avecNom ? haut + fPrenom * 0.6 + 6 : haut + barre / 2);
+    var yPrenom = avecNom ? haut + fPrenom * 0.6 + 6 : haut + barre / 2;
+    if (tl) dessinerLogo(g, logo, (W - lp - tl - 8) / 2, yPrenom - tl / 2, tl, quand);
+    g.fillText(mots.prenom, W / 2 + (tl ? (tl + 8) / 2 : 0), yPrenom);
+    if (connecte) pastilleConnecte(g, W - 4 - (grand ? 16 : 10), haut + (grand ? 16 : 10), grand ? 15 : 10);   // élève connecté : rond vert en haut à droite
     if (avecNom) { g.fillStyle = '#1f3a63'; g.font = '600 ' + fNom + 'px system-ui, sans-serif'; g.fillText(mots.nom, W / 2, haut + barre - fNom * 0.6 - 6); }
     return { tex: texture(cv, 1, 1), w: W * ECHELLE, h: H * ECHELLE };
   }
@@ -557,8 +592,8 @@ window.PlanSalle3D = (function () {
     }
     var etiquette = {
       x: r.x + r.w / 2, z: r.y + r.h / 2, p: 0, cible: 0,
-      repos: carteEtiquette(visage, item.label, st.opts.quand, false),
-      grand: carteEtiquette(visage, item.label, st.opts.quand, true),
+      repos: carteEtiquette(visage, item.label, st.opts.quand, false, item.logo, item.connecte),
+      grand: carteEtiquette(visage, item.label, st.opts.quand, true, item.logo, item.connecte),
     };
     etiquette.depart = etiquette.repos.w / etiquette.grand.w;
     etiquette.sRepos = sprite(etiquette.repos, true);
@@ -620,38 +655,116 @@ window.PlanSalle3D = (function () {
   /* ---------- Îlots (travail en équipe) : un tapis de couleur au sol sous les tables de l'îlot, et une étiquette
      « Îlot n » (avec l'étape de son équipe) qui s'ouvre au clic (opts.surIlot). plan.ilots : [{ n, x1, y1, x2, y2, couleur,
      texte, sous, alerte }] dans le repère de la salle. ---------- */
-  function carteIlot(il) {
+  function carteIlot(il, quand) {
     var mesure = document.createElement('canvas').getContext('2d'), f1 = 30, f2 = 22;
     mesure.font = '700 ' + f1 + 'px system-ui, sans-serif';
     var l1 = mesure.measureText(il.texte).width, l2 = 0;
     if (il.sous) { mesure.font = '600 ' + f2 + 'px system-ui, sans-serif'; l2 = mesure.measureText(il.sous).width; }
-    var W = Math.ceil(Math.max(l1, l2) + 34), H = il.sous ? 82 : 48;
+    var H = il.sous ? 82 : 48, tl = il.logo && LOGOS_3D[il.logo] ? H - 20 : 0, dx = tl ? tl + 12 : 0;   // logo de l'atelier en cours, à gauche
+    var nc = il.connectes || 0, lc = 0;   // élèves connectés sur l'îlot : rond vert et nombre, après « Îlot n »
+    if (nc) { mesure.font = '700 ' + f2 + 'px system-ui, sans-serif'; lc = 26 + mesure.measureText(String(nc)).width + 8; }
+    var W = Math.ceil(Math.max(l1 + lc, l2) + 34 + dx);
     var cv = document.createElement('canvas'), g = cv.getContext('2d');
     cv.width = W; cv.height = H;
     g.fillStyle = il.couleur; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.fill();
     g.strokeStyle = il.alerte ? '#ffd43b' : 'rgba(255,255,255,0.9)'; g.lineWidth = il.alerte ? 6 : 3; rectArrondi(g, 2, 2, W - 4, H - 4, 18); g.stroke();
+    if (tl) dessinerLogo(g, il.logo, 14, 10, tl, quand);
     g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 ' + f1 + 'px system-ui, sans-serif'; g.fillText(il.texte, W / 2, il.sous ? 26 : H / 2);
-    if (il.sous) { g.font = '600 ' + f2 + 'px system-ui, sans-serif'; g.fillText(il.sous, W / 2, 58); }
+    g.font = '700 ' + f1 + 'px system-ui, sans-serif'; g.fillText(il.texte, (W + dx - lc) / 2, il.sous ? 26 : H / 2);
+    if (nc) {
+      var yc = il.sous ? 26 : H / 2, xc = (W + dx - lc) / 2 + l1 / 2 + 18;
+      pastilleConnecte(g, xc, yc, 9);
+      g.textAlign = 'left'; g.font = '700 ' + f2 + 'px system-ui, sans-serif'; g.fillText(String(nc), xc + 14, yc + 1); g.textAlign = 'center';
+    }
+    if (il.sous) { g.font = '600 ' + f2 + 'px system-ui, sans-serif'; g.fillText(il.sous, (W + dx) / 2, 58); }
     return { tex: texture(cv, 1, 1), w: W * ECHELLE * 2, h: H * ECHELLE * 2 };
   }
+  /*
+   * Les étiquettes d'îlot sont posées à plat au sol, HORS de la salle, devant le bord le plus proche de leur îlot (côté
+   * caméra : les murs de devant ne se voient pas) ; un trait de la couleur de l'îlot les relie à son tapis. Elles changent
+   * de bord quand on tourne la vue (placerIlots, à chaque rendu) et s'écartent pour ne pas se chevaucher.
+   */
+  var ECART_ILOT = 0.35;   // du bord de la salle au bord de l'étiquette
   function ilots3d(scene, st, plan) {
-    st.pickIlots = [];
+    st.pickIlots = []; st.etiquettesIlots = [];
     (plan.ilots || []).forEach(function (il) {
       var m = 0.22, w = il.x2 - il.x1 + 2 * m, d = il.y2 - il.y1 + 2 * m;
       var tapis = surface(scene, (il.x1 + il.x2) / 2, (il.y1 + il.y2) / 2, w, d,
         new THREE.MeshBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }), 0.008);
       tapis.receiveShadow = false;
-      var c = carteIlot(il);
-      var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: c.tex, transparent: true, depthTest: false, toneMapped: false }));
-      s.scale.set(c.w, c.h, 1);
-      s.position.set((il.x1 + il.x2) / 2, 2.1 + c.h / 2, (il.y1 + il.y2) / 2);
-      s.renderOrder = 4;
-      s.userData.ilot = il.n;
-      scene.add(s);
-      st.pickIlots.push(s);
+      var c = carteIlot(il, st.opts.quand), k = 1.7;   // à plat, vue de biais : plus grande que debout pour rester lisible
+      var groupe = new THREE.Group();
+      var plaque = new THREE.Mesh(new THREE.PlaneGeometry(c.w * k, c.h * k),
+        new THREE.MeshBasicMaterial({ map: c.tex, transparent: true, depthWrite: false, toneMapped: false }));
+      plaque.rotation.x = -Math.PI / 2;
+      plaque.renderOrder = 4;
+      plaque.userData.ilot = il.n;
+      groupe.add(plaque);
+      groupe.position.y = 0.02;
+      scene.add(groupe);
+      var trait = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ color: il.couleur, transparent: true, opacity: 0.45, toneMapped: false }));
+      trait.renderOrder = 3;
+      scene.add(trait);
+      st.pickIlots.push(plaque);
+      st.etiquettesIlots.push({ il: il, groupe: groupe, plaque: plaque, trait: trait, tapis: tapis, w: c.w * k, h: c.h * k });
     });
   }
+
+  /** Place les étiquettes d'îlot devant les bords de la salle tournés vers la caméra (appelé à chaque rendu). */
+  function placerIlots(st) {
+    var liste = st.etiquettesIlots;
+    if (!liste || !liste.length) return;
+    var L = st.plan.L, H = st.plan.H, cam = st.camera.position;
+    var vers = new THREE.Vector2(cam.x - L / 2, cam.z - H / 2);
+    // les quatre bords : normale vers l'extérieur ; seuls ceux tournés vers la caméra servent
+    var bords = [
+      { nx: 0, nz: 1, long: L, pos: function (t) { return [t, H]; }, t: function (x) { return x; }, dist: function (b) { return H - b.y2; } },
+      { nx: 0, nz: -1, long: L, pos: function (t) { return [t, 0]; }, t: function (x) { return x; }, dist: function (b) { return b.y1; } },
+      { nx: 1, nz: 0, long: H, pos: function (t) { return [L, t]; }, t: function (x, z) { return z; }, dist: function (b) { return L - b.x2; } },
+      { nx: -1, nz: 0, long: H, pos: function (t) { return [0, t]; }, t: function (x, z) { return z; }, dist: function (b) { return b.x1; } },
+    ].filter(function (b) { return b.nx * vers.x + b.nz * vers.y > 0.05 * vers.length(); });
+    bords.forEach(function (b) { b.items = []; });
+    liste.forEach(function (e) {
+      var il = e.il, cx = (il.x1 + il.x2) / 2, cz = (il.y1 + il.y2) / 2, meilleur = null;
+      bords.forEach(function (b) { if (!meilleur || b.dist(il) < meilleur.dist(il)) meilleur = b; });
+      meilleur.items.push({ e: e, t: meilleur.t(cx, cz) });
+    });
+    bords.forEach(function (b) {
+      var items = b.items.sort(function (x, y) { return x.t - y.t; });
+      // écarter les étiquettes voisines (largeur le long du bord), puis recentrer le groupe s'il déborde
+      for (var i = 1; i < items.length; i++) {
+        var min = items[i - 1].t + (items[i - 1].e.w + items[i].e.w) / 2 + 0.25;
+        if (items[i].t < min) items[i].t = min;
+      }
+      var dep = items.length ? items[items.length - 1].t + items[items.length - 1].e.w / 2 - (b.long + 1.5) : 0;
+      if (dep > 0) items.forEach(function (x) { x.t -= dep; });
+      items.forEach(function (x) {
+        var e = x.e, p = b.pos(x.t), d = ECART_ILOT + e.h / 2;
+        e.groupe.position.x = p[0] + b.nx * d;
+        e.groupe.position.z = p[1] + b.nz * d;
+        e.groupe.rotation.y = Math.atan2(b.nx, b.nz);   // le haut du texte vers l'intérieur de la salle : il se lit droit
+        // trait : du bord de l'étiquette côté salle jusqu'au tapis de l'îlot
+        var il = e.il, ax = p[0] + b.nx * ECART_ILOT, az = p[1] + b.nz * ECART_ILOT;
+        var bx = Math.min(Math.max(ax, il.x1 - 0.22), il.x2 + 0.22), bz = Math.min(Math.max(az, il.y1 - 0.22), il.y2 + 0.22);
+        e.trait.geometry.setFromPoints([new THREE.Vector3(ax, 0.015, az), new THREE.Vector3(bx, 0.015, bz)]);
+      });
+    });
+  }
+
+  /** Îlot survolé : son étiquette grandit un peu et son tapis se fonce. */
+  function survolIlot(st, n) {
+    if (st.ilotSurvole === n) return false;
+    st.ilotSurvole = n;
+    (st.etiquettesIlots || []).forEach(function (e) {
+      var actif = e.il.n === n;
+      e.groupe.scale.setScalar(actif ? 1.15 : 1);
+      e.tapis.material.opacity = actif ? 0.5 : 0.28;
+      e.trait.material.opacity = actif ? 1 : 0.45;   // discret, sauf l'îlot survolé
+    });
+    return true;
+  }
+
   /** Îlot dont l'étiquette est sous le pointeur (null sinon). */
   function ilotSous(st, ev) {
     if (!st.pickIlots || !st.pickIlots.length || !st.opts.surIlot) return null;
@@ -1180,7 +1293,7 @@ window.PlanSalle3D = (function () {
   function construire(st, plan) {
     var scene = new THREE.Scene(), L = plan.L, H = plan.H;
     var amb = ambianceDe(ambianceCourante), lum = amb && amb.lumiere ? amb.lumiere : 1;
-    st.pick = []; st.labels = {}; st.survol = null; st.plan = plan;
+    st.pick = []; st.labels = {}; st.survol = null; st.plan = plan; st.ilotSurvole = null;
     st.occluders = []; st.anim = { actif: false, arbres: [], particules: [], oiseaux: [], flaques: [], nuages: [], lumieres: [], eclair: false, vent: 0, volume: null, t0: 0 };
     pal = PALETTES[(plan.palette || 0) % PALETTES.length];
     var hemi = new THREE.HemisphereLight(amb && amb.nuit ? 0x9fb4ff : 0xfff3dc, 0x9c8068, 0.85 * lum);
@@ -1233,7 +1346,10 @@ window.PlanSalle3D = (function () {
     // la salle, murs compris, est centrée dans la vue ; le cadre s'élargit s'il faut la voir en entier (écran étroit)
     st.camera.updateMatrixWorld(true);
     var min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
-    [0, L].forEach(function (x) { [0, MURS].forEach(function (y) { [0, H].forEach(function (z) {
+    // étiquettes d'îlot posées au sol devant les bords tournés vers la caméra : la vue leur laisse la place de ces côtés-là
+    var mg = plan.ilots && plan.ilots.length ? 2.2 : 0, sx = Math.sin(az), sz = Math.cos(az);
+    var xs = [sx < -0.05 ? -mg : 0, sx > 0.05 ? L + mg : L], zs = [sz < -0.05 ? -mg : 0, sz > 0.05 ? H + mg : H];
+    xs.forEach(function (x) { [0, MURS].forEach(function (y) { zs.forEach(function (z) {
       var p = new THREE.Vector3(x, y, z).applyMatrix4(st.camera.matrixWorldInverse);
       min.x = Math.min(min.x, p.x); max.x = Math.max(max.x, p.x);
       min.y = Math.min(min.y, p.y); max.y = Math.max(max.y, p.y);
@@ -1343,8 +1459,9 @@ window.PlanSalle3D = (function () {
           rafraichir(conteneur);
           return;
         }
-        var id = pointeur(st, ev);
-        canvas.style.cursor = id || ilotSous(st, ev) ? 'pointer' : 'grab';
+        var id = pointeur(st, ev), nIlot = id ? null : ilotSous(st, ev);
+        canvas.style.cursor = id || nIlot ? 'pointer' : 'grab';
+        if (survolIlot(st, nIlot) && id === st.survol) { st.renderer.render(st.scene, st.camera); return; }
         if (id === st.survol) return;
         st.survol = id;
         mettreEnValeur(st);
@@ -1364,6 +1481,7 @@ window.PlanSalle3D = (function () {
         }
       });
       canvas.addEventListener('pointerleave', function () {
+        survolIlot(st, null);
         st.survol = null;
         mettreEnValeur(st);
         st.renderer.render(st.scene, st.camera);
@@ -1455,6 +1573,7 @@ window.PlanSalle3D = (function () {
     canvas.style.height = pleine ? h + 'px' : 'auto';
     canvas.style.position = pleine ? 'absolute' : '';
     cadrer(st, st.plan, w, h);
+    placerIlots(st);
     masquer(st);
     st.renderer.render(st.scene, st.camera);
     st.vu = performance.now();

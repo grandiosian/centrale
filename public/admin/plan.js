@@ -614,6 +614,8 @@ window.PlanSalle = (function () {
         label: infos.nomPlace ? infos.nomPlace(o) : (nums[o.id] || ''),
         visage: infos.visagePlace ? infos.visagePlace(o) : null,
         cartons: infos.cartonsPlace ? infos.cartonsPlace(o) : [],
+        logo: infos.logoPlace ? infos.logoPlace(o) : null,   // atelier de l'élève, s'il n'est pas celui de son îlot
+        connecte: infos.connectePlace ? infos.connectePlace(o) : false,   // élève connecté en ce moment (rond vert)
       };
     });
     // îlots (accueil) : boîte de chaque îlot dans le repère affiché ; options.infoIlot(n) donne l'étiquette (équipe, étape)
@@ -2311,6 +2313,7 @@ window.PlanSalle = (function () {
     titres.append(creer('p', 'fiche-trois-prenom', identite.prenom));
     if (identite.nom) titres.append(creer('p', 'fiche-trois-nom', identite.nom));
     titres.append(creer('p', 'fiche-trois-classe', 'Classe ' + d.classe + ' · élève n° ' + numero));
+    if (d.connectes && d.connectes.indexOf(e.id) >= 0) { var cn1 = creer('p', 'fiche-trois-classe'); cn1.append(creer('span', 'pastille-connecte'), ' Connecté en ce moment'); titres.append(cn1); }
     haut.append(pho, titres);
     corps.appendChild(haut);
 
@@ -2548,6 +2551,16 @@ window.PlanSalle = (function () {
      Îlots sur le plan de l'accueil : équipe de chaque îlot (d'après la place de ses membres) et son avancement dans
      le parcours en équipe (données parcours_ilots_classe, lib/admin_projets.php). Clic sur l'étiquette : fiche de l'îlot.
      ---------------------------------------------------------------------- */
+  /** Où poser la fiche d'un élève ou d'un îlot : à l'accueil, toute la vue (le fond passe sous les widgets) ; ailleurs, la salle. */
+  function hoteFiche(conteneur) { return conteneur.closest('.dash-vue') || conteneur; }
+  /** La fiche se ferme quand sa salle disparaît (autre classe choisie à l'accueil). */
+  function suivreSalle(fiche, conteneur) {
+    if (fiche._suivi) fiche._suivi.disconnect();
+    if (!window.ResizeObserver) return;
+    fiche._suivi = new ResizeObserver(function () { if (!conteneur.getClientRects().length) fiche.hidden = true; });
+    fiche._suivi.observe(conteneur);
+  }
+  var NOMS_APPS = { netsim: 'NetSim', etabli3d: 'Établi 3D', technostudio: 'TechnoStudio', fichestudio: 'FicheStudio' };
   function ilotsVisibles() { return !document.documentElement.classList.contains('sans-ilots'); }
 
   /** Équipe assise sur l'îlot n : celle qui y a le plus de membres (null s'il n'y a pas d'équipe). */
@@ -2572,20 +2585,64 @@ window.PlanSalle = (function () {
              aNoter: etats.filter(function (e) { return e.a === 'noter'; }).length };
   }
 
-  function infoIlot(d, carte, n) {
+  /**
+   * Atelier en cours d'un îlot : l'application et l'atelier de l'étape en cours de son équipe dans le parcours en équipe ;
+   * sinon celui sur lequel le plus d'élèves assis sur l'îlot ont travaillé en dernier (stats.actuel, 3 semaines). null : aucun.
+   */
+  function atelierIlot(d, carte, n) {
     var q = equipeIlot(d, carte, n), pi = d.parcours_ilots;
-    if (!q) return { texte: 'Îlot ' + n };
-    var p = pi.parcours[d._parcoursIlot || 0], a = avancementEquipe(p, q);
-    var sous = !p || !a.etats.length ? '' : a.fini ? 'Parcours terminé ✓' : 'Étape ' + (a.courante + 1) + '/' + a.etats.length;
+    var p = q && pi.parcours[Math.min(d._parcoursIlot || 0, pi.parcours.length - 1)], a = p && avancementEquipe(p, q);
+    if (a && a.etats.length && !a.fini && p.etapes_app && p.etapes_app[a.courante]) {
+      var et = p.etapes_app[a.courante];
+      return { app: et.app, atelier: et.atelier, titre: p.etapes[a.courante] || '', parcours: true };
+    }
+    var il = ilotsDuPlan(d.plan), compte = {}, choix = null;
+    Object.keys(carte).forEach(function (place) {
+      if (il.places[place] !== n) return;
+      var e = (d.eleves || []).find(function (x) { return x.id === carte[place]; }), x = e && e.stats && e.stats.actuel;
+      if (!x) return;
+      var k = x.app + '|' + x.atelier;
+      compte[k] = compte[k] || { app: x.app, atelier: x.atelier, titre: x.titre, nb: 0 };
+      if (++compte[k].nb > (choix ? choix.nb : 0)) choix = compte[k];
+    });
+    return choix;
+  }
+
+  /** Logo de l'atelier d'un élève sur le plan, seulement s'il travaille sur autre chose que son îlot (la règle est par îlot). */
+  function logoEleveIlot(d, carte, idPlace, e) {
+    var x = e.stats && e.stats.actuel, n = ilotsDuPlan(d.plan).places[idPlace];
+    if (!x) return null;
+    if (!n) return x.app;   // hors îlot : son propre atelier
+    var a = atelierIlot(d, carte, n);
+    if (a && a.app === x.app && (!a.atelier || !x.atelier || a.atelier === x.atelier)) return null;
+    return x.app;
+  }
+
+  /** L'élève est-il connecté en ce moment (d.connectes : envoyé avec le plan, puis rafraîchi toutes les 30 s) ? */
+  function estConnecte(d, id) { return (d.connectes || []).indexOf(id) >= 0; }
+  /** Nombre d'élèves connectés assis sur l'îlot n (plusieurs postes ou tablettes par îlot). */
+  function connectesIlot(d, carte, n) {
+    var il = ilotsDuPlan(d.plan);
+    return Object.keys(carte).filter(function (p) { return il.places[p] === n && estConnecte(d, carte[p]); }).length;
+  }
+
+  function infoIlot(d, carte, n) {
+    var q = equipeIlot(d, carte, n), pi = d.parcours_ilots, at = atelierIlot(d, carte, n);
+    var logo = at ? at.app : null, nc = connectesIlot(d, carte, n);
+    if (!q) return { texte: 'Îlot ' + n, sous: at && at.titre ? court(at.titre) : '', logo: logo, connectes: nc };
+    var p = pi.parcours[Math.min(d._parcoursIlot || 0, pi.parcours.length - 1)], a = avancementEquipe(p, q);
+    var sous = !p || !a.etats.length ? (at && at.titre ? court(at.titre) : '') : a.fini ? 'Parcours terminé ✓' : 'Étape ' + (a.courante + 1) + '/' + a.etats.length;
     if (a.aValider) sous += (sous ? ' · ' : '') + 'à valider';
-    return { texte: 'Îlot ' + n, sous: sous, alerte: a.aValider > 0 };
+    return { texte: 'Îlot ' + n, sous: sous, alerte: a.aValider > 0, logo: logo, connectes: nc };
+    function court(t) { return t.length > 26 ? t.slice(0, 25) + '…' : t; }
   }
 
   /** Fiche d'un îlot : son équipe (membres et rôles), son avancement étape par étape, valider une étape, le dossier. */
   function ficheIlot(svg, d, carte, n, redessiner) {
     var conteneur = svg._conteneurTrois;
     if (!conteneur) return;
-    var fiche = conteneur.querySelector('.fiche-ilot');
+    var hote = hoteFiche(conteneur);
+    var fiche = hote.querySelector(':scope > .fiche-ilot');
     if (!fiche) {
       fiche = creer('div', 'fiche-trois fiche-ilot');
       fiche.hidden = true;
@@ -2597,11 +2654,12 @@ window.PlanSalle = (function () {
       fermer.setAttribute('aria-label', 'Fermer');
       carteFiche.append(fermer, creer('div', 'fiche-trois-corps'));
       fiche.appendChild(carteFiche);
-      conteneur.appendChild(fiche);
+      hote.appendChild(fiche);
       fermer.addEventListener('click', function () { fiche.hidden = true; });
       fiche.addEventListener('click', function (ev) { if (ev.target === fiche) fiche.hidden = true; });
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !fiche.hidden) fiche.hidden = true; });
     }
+    suivreSalle(fiche, conteneur);
     var corps = fiche.querySelector('.fiche-trois-corps'), pi = d.parcours_ilots, q = equipeIlot(d, carte, n);
     corps.replaceChildren();
     var titre = creer('h3', 'fiche-ilot-titre');
@@ -2622,10 +2680,17 @@ window.PlanSalle = (function () {
     q.membres.forEach(function (m) {
       var e = eleveDe(m.id), r = pi.roles[m.role], li = creer('li');
       li.append(creer('span', 'fiche-ilot-nom', e ? nomDe(e) : '?'));
+      if (estConnecte(d, m.id)) { var cx = creer('span', 'pastille-connecte'); cx.title = 'Connecté en ce moment'; li.append(' ', cx); }
       if (r) li.append(' ', creer('span', 'fiche-ilot-role', r[1] + ' ' + r[0]));
+      var place = Object.keys(carte).find(function (k) { return carte[k] === m.id; });
+      if (e && place && logoEleveIlot(d, carte, place, e)) {   // travaille sur un autre atelier que son îlot
+        li.append(' ', creer('span', 'fiche-ilot-autre', '↪ ' + (NOMS_APPS[e.stats.actuel.app] || e.stats.actuel.app) + (e.stats.actuel.titre ? ' : ' + e.stats.actuel.titre : '')));
+      }
       ul.appendChild(li);
     });
     corps.appendChild(ul);
+    var at = atelierIlot(d, carte, n);
+    if (at) corps.appendChild(creer('p', 'fiche-ilot-atelier', 'Atelier de l’îlot : ' + (NOMS_APPS[at.app] || at.app) + (at.titre ? ' · ' + at.titre : '') + (at.parcours ? ' (étape du parcours)' : ' (la plupart des élèves)')));
     // parcours
     if (!pi.parcours.length) {
       corps.appendChild(creer('p', 'discret', 'Aucun parcours en équipe pour cette classe.'));
@@ -2703,7 +2768,8 @@ window.PlanSalle = (function () {
     var e = id && (d.eleves || []).find(function (x) { return x.id === id; });
     if (!conteneur || !e) return;
     var cn = window.CentraleNoms;
-    var fiche = conteneur.querySelector('.fiche-trois:not(.bilan-obs):not(.fiche-ilot)');   // ni le bilan ni la feuille de séance   // (le bilan de la classe a aussi la classe fiche-trois)
+    var hote = hoteFiche(conteneur);
+    var fiche = hote.querySelector(':scope > .fiche-trois:not(.bilan-obs):not(.fiche-ilot)');   // ni le bilan ni la feuille de séance   // (le bilan de la classe a aussi la classe fiche-trois)
     if (!fiche) {
       fiche = creer('div', 'fiche-trois');
       fiche.hidden = true;
@@ -2715,7 +2781,7 @@ window.PlanSalle = (function () {
       fermer.setAttribute('aria-label', 'Fermer');
       carteFiche.append(fermer, creer('div', 'fiche-trois-corps'));
       fiche.appendChild(carteFiche);
-      conteneur.appendChild(fiche);
+      hote.appendChild(fiche);
       fermer.addEventListener('click', function () { fiche.hidden = true; });
       fiche.addEventListener('click', function (ev) { if (ev.target === fiche) fiche.hidden = true; });
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !fiche.hidden) fiche.hidden = true; });
@@ -2725,6 +2791,7 @@ window.PlanSalle = (function () {
 
     remplirFiche(corps, d, e, numeros(d.plan)[idPlace], function () { ficheEleve(svg, d, carte, idPlace); });
     fiche.hidden = false;
+    suivreSalle(fiche, conteneur);
     fiche.querySelector('.fiche-trois-fermer').focus({ preventScroll: true });
   }
 
@@ -4717,6 +4784,8 @@ window.PlanSalle = (function () {
           },
           nomPlace: function (o) { var id = carte[o.id], e = id && eleve(id); return e ? nom(e) : ''; },
           visagePlace: function (o) { var id = carte[o.id], e = id && eleve(id); return e ? photo(d.classe, e.numero) : null; },
+          connectePlace: function (o) { var id = carte[o.id]; return !!id && estConnecte(d, id); },
+          logoPlace: function (o) { var id = carte[o.id], e = id && eleve(id); return e && ilotsVisibles() ? logoEleveIlot(d, carte, o.id, e) : null; },
           cartonsPlace: function (o) {
             var id = carte[o.id], e = id && eleve(id), cn = window.CentraleNoms;
             if (!e || !cn || !cn.cartons) return [];
@@ -4750,6 +4819,33 @@ window.PlanSalle = (function () {
     document.addEventListener('centrale-appel', function () { if (svg.closest('#dash-plan')) majWidgetFeuille(); });
     document.addEventListener('centrale-noms', rendre);   // redessine quand les noms locaux sont chargés
     document.addEventListener('centrale-vue', rendre);    // et quand la présentation change
+    if (d.connectes && d.classe_id) suivreConnectes(d, function () { rendre(); });
+  }
+
+  /**
+   * Élèves connectés : les plans de l'accueil demandent la liste à la Centrale toutes les 30 s (page visible seulement,
+   * une requête pour toutes les classes) et se redessinent quand elle change.
+   */
+  var plansConnectes = [], minuteurConnectes = null;
+  function suivreConnectes(d, redessiner) {
+    plansConnectes.push({ d: d, redessiner: redessiner });
+    if (minuteurConnectes) return;
+    minuteurConnectes = setInterval(function () {
+      if (document.visibilityState !== 'visible') return;
+      var classes = plansConnectes.map(function (x) { return x.d.classe_id; }).filter(function (c, i, t) { return t.indexOf(c) === i; });
+      fetch('./?p=connectes&classes=' + classes.join(','), { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rep) {
+          if (!rep || !rep.connectes) return;
+          plansConnectes.forEach(function (x) {
+            var l = (rep.connectes[x.d.classe_id] || []).slice().sort(), avant = (x.d.connectes || []).slice().sort();
+            if (l.join(',') === avant.join(',')) return;
+            x.d.connectes = l;
+            x.redessiner();
+          });
+        })
+        .catch(function () { /* hors ligne : on garde la dernière liste */ });
+    }, 30000);
   }
 
   return { editeur: editeur, placement: placement, dessiner: dessiner, ilots: ilotsDuPlan, apercu: apercu, barreVue: barreVue, impression: impression, TYPES: TYPES,
