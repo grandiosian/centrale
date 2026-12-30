@@ -356,7 +356,7 @@ function donnees_plan_seance(array $s, bool $exiger_placement = true): ?array
  */
 function atelier_courant_classe(int $classe_id): ?array
 {
-    $classe = classe_par_id($classe_id);
+    $classe = classe_par_id_progression($classe_id);
     if (!$classe) {
         return null;
     }
