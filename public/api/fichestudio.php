@@ -16,6 +16,12 @@
  * GET  ?calendriers              → { ok, calendriers: { "c5": [{ app, atelier, titre, seances, ouvre_le, jusqu_au, doc, contenus }] } }
  *      calendrier des ateliers de chaque classe, dans l'ordre (page Calendrier) ; « Mes ateliers » de FicheStudio le suit
  * POST ?document=<nom>           (corps : le document en JSON) → l'enregistre ; ?document=<nom>&supprimer → le retire
+ *      &nouveau : 409 si ce document existe déjà (envoi groupé de « Mes ateliers » : rien n'est jamais remplacé)
+ * GET  ?resumes                  → { ok, resumes: { "<document>": { taille, maj, lecture, resume, mini } } }  cartes de « Mes ateliers »
+ *      (résumé et petite image), pour ne pas télécharger tous les documents ; absentes si le document a changé depuis
+ * POST ?resume=<document>        { lecture, resume, mini } → les enregistre
+ * GET  ?pieces                   → { ok, pieces: [{ nom, taille, maj }] }  anciens ateliers en PDF, diaporama ou dessin Affinity
+ * GET  ?piece=<nom.ext>          → le fichier ; POST ?piece=<nom.ext> (application/octet-stream) → l'enregistre, 409 s'il existe
  *
  * Seulement pour la session enseignant (cookie centrale_admin, SameSite=Strict) ; pas d'en-tête CORS, et le POST
  * exige du JSON : un autre site ne peut ni lire ni écrire. Rien de nominatif : des classes et des numéros de feuille.
@@ -58,6 +64,116 @@ function nom_document(string $nom): ?string
     return $nom !== '' && $nom[0] !== '.' && mb_strlen($nom) <= 120 && preg_match('/^[\p{L}\p{N} _.()\'-]+$/u', $nom) ? $nom : null;
 }
 
+/** Écrit un fichier de l'enseignant en une fois (jamais un fichier à moitié écrit). $nouveau : faux s'il existe déjà. */
+function ecrire_fichier_enseignant(string $chemin, string $corps, bool $nouveau = false): bool
+{
+    if (!is_dir(dirname($chemin))) {
+        mkdir(dirname($chemin), 0700, true);
+    }
+    $tmp = $chemin . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $corps) !== strlen($corps)) {   // disque plein : écriture incomplète
+        @unlink($tmp);
+        envoyer_json(507, ['ok' => false, 'erreur' => "Enregistrement impossible sur le serveur (place insuffisante ?)."]);
+    }
+    if ($nouveau) {   // le nom est réservé d'abord : pas d'écrasement, même avec deux envois en même temps
+        $reserve = @fopen($chemin, 'x');
+        if ($reserve === false) {
+            @unlink($tmp);
+            return false;
+        }
+        fclose($reserve);
+    }
+    if (!rename($tmp, $chemin)) {
+        @unlink($tmp);
+        envoyer_json(500, ['ok' => false, 'erreur' => 'Enregistrement impossible sur le serveur.']);
+    }
+    return true;
+}
+
+// --- Résumés et miniatures des documents (cartes de « Mes ateliers ») : data/fichestudio/resumes/ ---
+const DOSSIER_RESUMES = DOSSIER_DOCS . '/resumes';
+if (isset($_GET['resumes'])) {
+    $resumes = [];
+    foreach (glob(DOSSIER_RESUMES . '/*.json') ?: [] as $f) {
+        $nom = basename($f, '.json');
+        $doc = DOSSIER_DOCS . '/' . $nom . '.fstudio';
+        $r = json_decode((string) file_get_contents($f), true);
+        // document remplacé depuis : son ancien résumé ne vaut plus rien
+        if (is_array($r) && is_file($doc) && $r['taille'] === filesize($doc) && $r['maj'] === filemtime($doc)) {
+            $resumes[$nom] = $r;
+        }
+    }
+    envoyer_json(200, ['ok' => true, 'resumes' => (object) $resumes]);
+}
+if (isset($_GET['resume'])) {
+    $nom = nom_document((string) $_GET['resume']);
+    $doc = DOSSIER_DOCS . '/' . $nom . '.fstudio';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+        envoyer_json(415, ['ok' => false, 'erreur' => 'JSON attendu.']);
+    }
+    if ($nom === null || !is_file($doc)) {
+        envoyer_json(404, ['ok' => false, 'erreur' => 'Document introuvable.']);
+    }
+    $corps = (string) file_get_contents('php://input', false, null, 0, 256 * 1024 + 1);
+    $r = strlen($corps) <= 256 * 1024 ? json_decode($corps, true) : null;
+    $mini = is_array($r) ? ($r['mini'] ?? null) : null;
+    if (!is_array($r) || !(($r['resume'] ?? null) === null || is_array($r['resume']))
+        || !($mini === null || (is_string($mini) && preg_match('#^data:image/jpeg;base64,[A-Za-z0-9+/=]+$#', $mini)))) {
+        envoyer_json(400, ['ok' => false, 'erreur' => 'Résumé invalide.']);
+    }
+    ecrire_fichier_enseignant(DOSSIER_RESUMES . '/' . $nom . '.json', json_encode([
+        'taille' => filesize($doc), 'maj' => filemtime($doc), 'lecture' => (int) ($r['lecture'] ?? 0), 'resume' => $r['resume'] ?? null, 'mini' => $mini,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    envoyer_json(200, ['ok' => true]);
+}
+
+// --- Anciens ateliers que FicheStudio ne convertit pas (PDF, diaporama, dessin Affinity) : data/fichestudio/pieces/ ---
+const DOSSIER_PIECES = DOSSIER_DOCS . '/pieces';
+const SIGNATURES_PIECES = ['pdf' => '%PDF', 'pptx' => "PK\x03\x04", 'afdesign' => "\x00\xFFKA", 'af' => "\x00\xFFKA"];
+if (isset($_GET['pieces'])) {
+    $liste = [];
+    foreach (glob(DOSSIER_PIECES . '/*') ?: [] as $f) {
+        if (isset(SIGNATURES_PIECES[pathinfo($f, PATHINFO_EXTENSION)])) {
+            $liste[] = ['nom' => basename($f), 'taille' => filesize($f), 'maj' => filemtime($f)];
+        }
+    }
+    envoyer_json(200, ['ok' => true, 'pieces' => $liste]);
+}
+if (isset($_GET['piece'])) {
+    $ext = strtolower(pathinfo((string) $_GET['piece'], PATHINFO_EXTENSION));
+    $nom = nom_document(pathinfo((string) $_GET['piece'], PATHINFO_FILENAME));
+    if ($nom === null || !isset(SIGNATURES_PIECES[$ext]) || str_contains((string) $_GET['piece'], '/')) {
+        envoyer_json(400, ['ok' => false, 'erreur' => 'Nom de fichier invalide.']);
+    }
+    $chemin = DOSSIER_PIECES . '/' . $nom . '.' . $ext;
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (!is_file($chemin)) {
+            envoyer_json(404, ['ok' => false, 'erreur' => 'Fichier introuvable.']);
+        }
+        header('Cache-Control: private, no-store');
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment');
+        header('Content-Length: ' . filesize($chemin));
+        readfile($chemin);
+        exit;
+    }
+    // « octet-stream » : un autre site ne peut pas l'envoyer sans accord préalable (CORS), comme le JSON des documents
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/octet-stream')) {
+        envoyer_json(415, ['ok' => false, 'erreur' => 'Fichier attendu.']);
+    }
+    $corps = (string) file_get_contents('php://input', false, null, 0, TAILLE_MAX_DOC + 1);
+    if (strlen($corps) > TAILLE_MAX_DOC) {
+        envoyer_json(413, ['ok' => false, 'erreur' => 'Fichier trop volumineux (60 Mo au plus).']);
+    }
+    if (!str_starts_with($corps, SIGNATURES_PIECES[$ext])) {
+        envoyer_json(400, ['ok' => false, 'erreur' => "Ce fichier n'est pas un $ext."]);
+    }
+    if (!ecrire_fichier_enseignant($chemin, $corps, true)) {
+        envoyer_json(409, ['ok' => false, 'erreur' => 'Ce fichier est déjà sur la Centrale.']);
+    }
+    envoyer_json(200, ['ok' => true, 'nom' => $nom . '.' . $ext, 'taille' => strlen($corps)]);
+}
+
 if (isset($_GET['documents'])) {
     $liste = [];
     foreach (glob(DOSSIER_DOCS . '/*.fstudio') ?: [] as $f) {
@@ -93,6 +209,7 @@ if (isset($_GET['document'])) {
         if (is_file($chemin)) {
             unlink($chemin);
         }
+        @unlink(DOSSIER_RESUMES . '/' . $nom . '.json');
         envoyer_json(200, ['ok' => true]);
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -103,17 +220,15 @@ if (isset($_GET['document'])) {
         if (strlen($corps) > TAILLE_MAX_DOC) {
             envoyer_json(413, ['ok' => false, 'erreur' => 'Document trop volumineux (60 Mo au plus).']);
         }
+        if (isset($_GET['nouveau']) && is_file($chemin)) {
+            envoyer_json(409, ['ok' => false, 'erreur' => 'Ce document est déjà sur la Centrale.']);
+        }
         // contrôle léger (le document peut peser des dizaines de Mo) : objet JSON au format FicheStudio
         if (($corps[0] ?? '') !== '{' || !preg_match('/"format"\s*:\s*"fichestudio"/', $corps)) {
             envoyer_json(400, ['ok' => false, 'erreur' => "Ce n'est pas un document FicheStudio."]);
         }
-        if (!is_dir(DOSSIER_DOCS)) {
-            mkdir(DOSSIER_DOCS, 0700, true);
-        }
-        $tmp = $chemin . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (file_put_contents($tmp, $corps) === false || !rename($tmp, $chemin)) {
-            @unlink($tmp);
-            envoyer_json(500, ['ok' => false, 'erreur' => "Enregistrement impossible sur le serveur."]);
+        if (!ecrire_fichier_enseignant($chemin, $corps, isset($_GET['nouveau']))) {
+            envoyer_json(409, ['ok' => false, 'erreur' => 'Ce document est déjà sur la Centrale.']);
         }
         envoyer_json(200, ['ok' => true, 'nom' => $nom, 'taille' => strlen($corps), 'maj' => time()]);
     }
