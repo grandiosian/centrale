@@ -52,12 +52,46 @@ function progression_classe(int $classe_id): array
 }
 
 /**
+ * Progression appliquée aux élèves (portail, API) : celle de la classe, sauf pour une classe de test
+ * (est_classe_acces_libre), qui a tous les ateliers actifs de son niveau, ouverts, à la suite : ceux de son calendrier
+ * d'abord, dans son ordre, puis le reste du catalogue. Rien n'est enregistré : l'éditeur du Calendrier garde
+ * progression_classe(). Un parcours reste montré seulement s'il est au calendrier, mais sans attendre sa date.
+ */
+function progression_portail(int $classe_id): array
+{
+    static $cache = [];
+    if (isset($cache[$classe_id])) {
+        return $cache[$classe_id];
+    }
+    $lignes = progression_classe($classe_id);
+    $nom = (string) (classe_par_id_progression($classe_id)['nom'] ?? '');
+    if (!est_classe_acces_libre($nom)) {
+        return $cache[$classe_id] = $lignes;
+    }
+    $niveau = niveau_classe($nom);   // null (classe TEST) : tous les niveaux
+    $vus = [];
+    foreach ($lignes as $k => $r) {
+        $vus[$r['app'] . '|' . $r['atelier']] = true;
+        $lignes[$k]['ouvre_le'] = aujourd_hui();
+    }
+    foreach (catalogue_ateliers(null, false) as $r) {
+        $n = (string) $r['niveau'];
+        if (isset($vus[$r['app'] . '|' . $r['atelier']]) || ($niveau !== null && $n !== '' && $n !== $niveau . 'e')) {
+            continue;
+        }
+        $lignes[] = ['id' => 0, 'classe_id' => $classe_id, 'ordre' => count($lignes), 'app' => $r['app'], 'atelier' => $r['atelier'],
+                     'seances' => 1, 'ouvre_le' => aujourd_hui(), 'revision' => 0, 'date_fixe' => 0];
+    }
+    return $cache[$classe_id] = $lignes;
+}
+
+/**
  * États des ateliers d'une classe d'après sa progression : [app][atelier] => ['etat', 'ouvre_le', 'jusqu_au', 'limite',
  * 'source' => 'progression', 'revision'], ou null si la classe n'a pas de progression.
  */
 function disponibilites_progression(int $classe_id, ?string $date = null): ?array
 {
-    $p = progression_classe($classe_id);
+    $p = progression_portail($classe_id);
     if (!$p) {
         return null;
     }
@@ -80,6 +114,9 @@ function disponibilites_progression(int $classe_id, ?string $date = null): ?arra
  */
 function echeances_progression(int $classe_id): array
 {
+    if (est_classe_acces_libre((string) (classe_par_id_progression($classe_id)['nom'] ?? ''))) {
+        return [];   // classe de test : pas de calendrier, donc rien à rendre pour une date
+    }
     $dates = array_values(array_filter(progression_classe($classe_id), fn($r) => (string) $r['ouvre_le'] !== ''));
     if (!$dates) {
         return [];

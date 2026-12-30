@@ -203,6 +203,10 @@ function corps_calendrier(array $classe, array $classes): void
         <input type="hidden" name="classe_id" value="<?= $cid ?>">
         <input type="hidden" name="lignes" value="">
 
+        <?php if (est_classe_acces_libre((string) $classe['nom'])): ?>
+        <p class="message ok">Classe de test : ses élèves ont <strong>tous les ateliers de leur niveau, ouverts à la suite</strong>, sans attendre les dates.
+            Le calendrier ci-dessous ne sert ici qu’à choisir ceux qui viennent en premier.</p>
+        <?php endif; ?>
         <section class="carte calat-tete">
             <div class="calat-tete-ligne">
                 <h2><?= h($classe['nom']) ?> <span class="discret" id="calat-resume"></span></h2>

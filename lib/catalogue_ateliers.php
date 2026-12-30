@@ -81,7 +81,7 @@ function niveau_atelier(mixed $v, string $groupe = '', string $titre = ''): stri
         if (preg_match('/^(sixi|cinqui|quatri|troisi)/iu', $t, $m)) {
             return ['sixi' => '6e', 'cinqui' => '5e', 'quatri' => '4e', 'troisi' => '3e'][mb_strtolower($m[1])];
         }
-        if (preg_match('/lyc|sti2d|snt|nsi|pro|2nde|seconde|terminale/iu', $t)) {
+        if (preg_match('/lyc|sti2d|snt|nsi|pro|2nde|seconde|terminale|^(?:1(?:re|ère)|premi[èe]re|tle|bts|bac\s*[+]?\s*\d)/iu', $t)) {
             return 'lycee';
         }
     }
