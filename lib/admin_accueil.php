@@ -886,6 +886,11 @@ function page_tableau_de_bord(): void
                                 <?= dash_icone('alerte') ?>
                                 <span><strong>Session non désanonymisée</strong><small>Charger les noms des classes</small></span>
                             </button>
+                            <?php /* Classe en cours : qui est connecté, qui avance, qui attend (lib/suivi_direct.php, dessiné par direct.js) */
+                            $cours_dir = cours_direct(); ?>
+                            <section class="direct-carte" id="direct" aria-label="Suivi en direct de la classe" data-accueil="1" hidden></section>
+                            <script type="application/json" id="json-direct"><?= json_encode(['cours' => $cours_dir,
+                                'direct' => $cours_dir ? direct_classe($cours_dir['classe_id'], $cours_dir['groupe_id']) : null], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
                             <?php if ($etabs): ?>
                                 <div class="cours-jour" id="cours-jour">
                                     <?php $cj_auj = $jours_cj[$aujourdhui]; ?>
@@ -1799,6 +1804,7 @@ function page_tableau_de_bord(): void
                     choixListe.hidden = true;
                     choixBouton.setAttribute('aria-expanded', 'false');
                     majCorrection(valeur === '' ? null : plansClasses[valeur]);
+                    if (window.SuiviDirect) SuiviDirect.suivre(valeur === '' ? null : plansClasses[valeur]);   // récap de la classe choisie
                     if (valeur === '') {
                         valeurCourante = null;
                         choixCourant.textContent = libelleDefaut;
@@ -1922,10 +1928,11 @@ function page_tableau_de_bord(): void
                     if (!b) return;
                     document.querySelectorAll('.cj-cours[aria-pressed="true"]').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
                     cjTitre.textContent = cjTitreDefaut;
-                    if (cjChoisi === b.dataset.cours) { cjChoisi = null; montrerPlan(planParDefaut()); if (window.dashMajCorrection) dashMajCorrection(null); return; }
+                    if (cjChoisi === b.dataset.cours) { cjChoisi = null; montrerPlan(planParDefaut()); if (window.dashMajCorrection) dashMajCorrection(null); if (window.SuiviDirect) SuiviDirect.suivre(null); return; }
                     cjChoisi = b.dataset.cours;
                     b.setAttribute('aria-pressed', 'true');
                     var c = coursJour[cjChoisi];
+                    if (window.SuiviDirect) SuiviDirect.suivre(c);
                     // widget « Correction » : la classe de cette séance (son atelier papier), avec cette séance pour « Feuille d'appel »
                     var ctx = (window.dashPlansClasses || []).filter(function (p) { return p.classe_id === c.classe_id && (!c.groupe_id || !p.groupe_id || p.groupe_id === c.groupe_id); })[0];
                     if (ctx && window.dashMajCorrection) dashMajCorrection(Object.assign({}, ctx, { correction: Object.assign({}, ctx.correction, { seance: c.cle, moment: 'cours ' + (cjAuj && c.date !== cjAuj.jour ? 'du ' + c.jour + ' ' : '') + 'de ' + c.debut }) }));
@@ -2064,6 +2071,7 @@ function page_tableau_de_bord(): void
             });
         })();
         </script>
+        <?php script_direct(); ?>
     </main>
     <?php
     pied();

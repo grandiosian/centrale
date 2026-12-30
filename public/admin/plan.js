@@ -1259,7 +1259,7 @@ window.PlanSalle = (function () {
   function pastille2D(grp, t, cx, cy, D) {
     var r = D / 2, fond, texte = '', couleurTexte = '#ffffff', carre = false, def;
     if (t === 'nuage') { fond = '#2b6cb0'; texte = '☁'; carre = true; }
-    else if (t.indexOf('rep-') === 0 && (def = REPERES[t.slice(4)])) { fond = def.couleur; texte = def.glyphe; carre = true; }
+    else if (t.indexOf('rep-') === 0 && (def = REPERES[t.slice(4)] || DIRECT[t.slice(4)])) { fond = def.couleur; texte = def.glyphe; carre = true; }
     else if ((def = CLASSE[t])) { fond = def.couleur; texte = def.glyphe; couleurTexte = def.texte || '#ffffff'; }
     else if (t.indexOf('ob:') === 0) {
       var mo = t.split(':'), niv = +mo[2], gv = GRAVITE[mo[3]] || GRAVITE.orange;
@@ -2987,6 +2987,15 @@ window.PlanSalle = (function () {
     fiche.querySelector('.fiche-trois-fermer').focus({ preventScroll: true });
   }
 
+  /** Accueil : ouvre la fiche d'un élève du plan affiché (placé ou non). false s'il n'est pas de cette classe. */
+  function ficheAccueil(id) {
+    var p = planAccueil, e = p && (p.d.eleves || []).find(function (x) { return x.id === id; });
+    if (!e || !p.svg.closest('#dash-plan')) return false;
+    var place = Object.keys(p.carte).find(function (k) { return p.carte[k] === id; });
+    if (place && p.svg._conteneurTrois) ficheEleve(p.svg, p.d, p.carte, place); else ouvrirFicheDialogue(p.d, e, '');
+    return true;
+  }
+
   /** Fiche d'un élève dans une boîte de dialogue (page plan de classe) : cartons, détail, code. */
   var dialogueFicheEleve = null;
   function ouvrirFicheDialogue(d, e, placeLabel) {
@@ -4615,6 +4624,12 @@ window.PlanSalle = (function () {
     decroche:     { forme: 'carre', glyphe: 'Z', couleur: '#5d6d7e', libelle: 'Plus d’activité (décroché)', regle: 'plus aucune activité depuis 2 semaines alors que la classe travaille' },
     jamais:       { forme: 'carre', glyphe: '–', couleur: '#95a5a6', libelle: 'Jamais connecté', regle: 'ne s’est jamais connecté' },
   };
+  /* En ce moment, pendant le cours (lib/suivi_direct.php, d.direct : id de l'élève → état) : seulement ce qui demande d'aller voir. */
+  var DIRECT = {
+    'direct-arrete': { forme: 'carre', glyphe: '‖', couleur: '#e8590c', libelle: 'Connecté, sans activité depuis 10 min' },
+    'direct-fini':   { forme: 'carre', glyphe: '✓', couleur: '#1971c2', libelle: 'A terminé, attend la suite' },
+  };
+  function repereDirect(d, e) { var k = 'direct-' + ((d.direct || {})[e.id] || ''); return DIRECT[k] ? ['rep-' + k] : []; }
   /** Sur la plateforme : repères calculés par la Centrale (rien de ce qui est noté en classe). */
   function reperesEleve(d, e) { return (e.reperes || []).slice(); }
   /**
@@ -4985,7 +5000,7 @@ window.PlanSalle = (function () {
             var p = cn.presence ? cn.presence(d.classe, e.numero, seanceDe(d).cle) : '';
             var classe = classeVisible() ? (p ? [p] : []).concat(pastillesObservation(d, e), observationsClasse(d, e).map(function (r) { return r.code; }),
               cn.cartons(d.classe, e.numero).map(function (c) { return c.type; })) : [];
-            var plateforme = reperesVisibles() ? reperesEleve(d, e).map(function (r) { return 'rep-' + r.code; }) : [];
+            var plateforme = repereDirect(d, e).concat(reperesVisibles() ? reperesEleve(d, e).map(function (r) { return 'rep-' + r.code; }) : []);
             return classe.concat(classe.length && plateforme.length ? ['|'] : [], plateforme);
           },
           surClic: function (idPlace) {
@@ -5021,6 +5036,16 @@ window.PlanSalle = (function () {
     document.addEventListener('centrale-noms', rendre);   // redessine quand les noms locaux sont chargés
     document.addEventListener('centrale-vue', rendre);    // et quand la présentation change
     if (d.connectes && d.classe_id) suivreConnectes(d, function () { rendre(); });
+    // suivi en direct (direct.js) : états et connexions des élèves de cette classe ; on ne redessine que si quelque chose a changé
+    document.addEventListener('centrale-direct', function (ev) {
+      var x = ev.detail;
+      if (!x || x.classe_id !== d.classe_id) return;
+      var avant = JSON.stringify([d.direct, d.connectes]), etats = Object.assign({}, d.direct), vus = {}, ici = [];
+      x.eleves.forEach(function (e) { etats[e.id] = e.etat; vus[e.id] = true; if (e.etat !== 'parti' && e.etat !== 'absent') ici.push(e.id); });
+      d.direct = etats;
+      d.connectes = (d.connectes || []).filter(function (id) { return !vus[id]; }).concat(ici).sort();
+      if (JSON.stringify([d.direct, d.connectes]) !== avant) rendre();
+    });
   }
 
   /**
@@ -5050,5 +5075,5 @@ window.PlanSalle = (function () {
   }
 
   return { editeur: editeur, placement: placement, dessiner: dessiner, ilots: ilotsDuPlan, apercu: apercu, barreVue: barreVue, impression: impression, TYPES: TYPES,
-           REPERES: REPERES, CLASSE: CLASSE, CRITERES: CRITERES, GRAVITE: GRAVITE, icone: icone, feuilleSeance: feuilleSeance, statutFeuille: statutFeuille };
+           REPERES: REPERES, DIRECT: DIRECT, ficheAccueil: ficheAccueil, CLASSE: CLASSE, CRITERES: CRITERES, GRAVITE: GRAVITE, icone: icone, feuilleSeance: feuilleSeance, statutFeuille: statutFeuille };
 })();

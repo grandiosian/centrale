@@ -615,6 +615,34 @@ function cellule_suivi(array $etat, string $titre, array $cible = []): string
         . ($etat['statut'] === 'commence' ? ' style="--taux:' . $pct . '%"' : '') . '>' . $contenu . '</td>';
 }
 
+/**
+ * Activités d'une application, rangées par atelier (groupe), dans l'ordre d'apparition : le catalogue est trié par « ordre »,
+ * et les ateliers transférés par la Centrale recommencent à 0, ce qui mélangeait les colonnes d'ateliers différents.
+ */
+function activites_par_atelier(array $activites): array
+{
+    $groupes = [];
+    foreach ($activites as $a) {
+        $groupes[(string) $a['groupe']][] = $a;
+    }
+    return $groupes;
+}
+
+/** Vue du Suivi pour un atelier (« app|atelier », « *parcours|3 ») : « parcours:3 », « groupe:app|nom de l'atelier », « app:… » ou ''. */
+function vue_suivi_atelier(string $cle, array $catalogue): string
+{
+    [$app, $atelier] = explode('|', $cle, 2) + [1 => ''];
+    if ($app === APP_PARCOURS) {
+        return parcours_par_id((int) $atelier) ? 'parcours:' . (int) $atelier : '';
+    }
+    foreach ($catalogue[$app] ?? [] as $a) {
+        if ($a['groupe'] !== '' && explode('/', (string) $a['activite'])[0] === $atelier) {
+            return 'groupe:' . $app . '|' . $a['groupe'];
+        }
+    }
+    return isset($catalogue[$app]) ? 'app:' . $app : '';
+}
+
 function page_suivi(): void
 {
     $pdo = db();
@@ -625,8 +653,27 @@ function page_suivi(): void
     sort($apps);
     $tous_parcours = $pdo->query('SELECT id, nom FROM parcours ORDER BY nom')->fetchAll();
 
-    $classe_id = (int) ($_GET['classe'] ?? ($classes[0]['id'] ?? 0));
+    // Sans classe dans l'adresse : celle qui a cours maintenant, sinon la dernière regardée, sinon la première
+    $cours = cours_direct();
+    $ids_classes = array_map(fn($c) => (int) $c['id'], $classes);
+    $classe_id = (int) ($_GET['classe'] ?? 0);
+    if (!in_array($classe_id, $ids_classes, true)) {
+        $classe_id = (int) ($cours['classe_id'] ?? $_SESSION['suivi_classe'] ?? 0);
+        if (!in_array($classe_id, $ids_classes, true)) {
+            $classe_id = $ids_classes[0] ?? 0;
+        }
+        $_GET['groupe'] ??= $cours && $cours['classe_id'] === $classe_id ? $cours['groupe_id'] : 0;
+    }
+    $_SESSION['suivi_classe'] = $classe_id;
+    $groupe_id = (int) ($_GET['groupe'] ?? 0);
+    if (!in_array($groupe_id, array_map(fn($g) => (int) $g['id'], $classe_id ? groupes_de($classe_id) : []), true)) {
+        $groupe_id = 0;
+    }
+    $direct = $classe_id ? direct_classe($classe_id, $groupe_id) : null;
     $vue = (string) ($_GET['vue'] ?? '');
+    if ($vue === '' && $direct) {   // l'atelier où la classe travaille
+        $vue = vue_suivi_atelier($direct['cle_atelier'], $catalogue);
+    }
     if ($vue === '') {
         $vue = $tous_parcours ? 'parcours:' . $tous_parcours[0]['id'] : ($apps ? 'app:' . $apps[0] : '');
     }
@@ -646,8 +693,7 @@ function page_suivi(): void
                     <?php endforeach; ?>
                 </select>
             </label>
-            <?php $groupes_suivi = $classe_id ? groupes_de($classe_id) : []; $groupe_id = (int) ($_GET['groupe'] ?? 0);
-                  if (!in_array($groupe_id, array_map(fn($g) => (int) $g['id'], $groupes_suivi), true)) { $groupe_id = 0; } ?>
+            <?php $groupes_suivi = $classe_id ? groupes_de($classe_id) : []; ?>
             <?php if ($groupes_suivi): ?>
                 <label>Groupe
                     <select name="groupe" onchange="this.form.submit()">
@@ -664,10 +710,15 @@ function page_suivi(): void
                         <?php foreach ($tous_parcours as $p): ?>
                             <option value="parcours:<?= (int) $p['id'] ?>" <?= $vue === 'parcours:' . $p['id'] ? 'selected' : '' ?>><?= h($p['nom']) ?></option>
                         <?php endforeach; ?></optgroup><?php endif; ?>
-                    <?php if ($apps): ?><optgroup label="Ateliers (toutes les activités)">
-                        <?php foreach ($apps as $a): ?>
-                            <option value="app:<?= h($a) ?>" <?= $vue === 'app:' . $a ? 'selected' : '' ?>><?= h($a) ?></option>
-                        <?php endforeach; ?></optgroup><?php endif; ?>
+                    <?php $noms_apps = $pdo->query('SELECT app, nom FROM ateliers')->fetchAll(PDO::FETCH_KEY_PAIR); ?>
+                    <?php foreach ($apps as $a): $ateliers_app = array_filter(array_keys(activites_par_atelier($catalogue[$a] ?? [])), fn($g) => (string) $g !== ''); ?>
+                        <optgroup label="<?= h($noms_apps[$a] ?? $a) ?>">
+                            <option value="app:<?= h($a) ?>" <?= $vue === 'app:' . $a ? 'selected' : '' ?>><?= h($noms_apps[$a] ?? $a) ?> : tous les ateliers</option>
+                            <?php foreach (count($ateliers_app) > 1 ? $ateliers_app : [] as $g): ?>
+                                <option value="<?= h('groupe:' . $a . '|' . $g) ?>" <?= $vue === 'groupe:' . $a . '|' . $g ? 'selected' : '' ?>><?= h((string) $g) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    <?php endforeach; ?>
                     <optgroup label="Compétences (bilan : moyenne haute)">
                         <?php foreach (options_vue_competences() as $v => $t): ?>
                             <option value="<?= h($v) ?>" <?= $vue === $v ? 'selected' : '' ?>><?= h($t) ?></option>
@@ -695,6 +746,11 @@ function page_suivi(): void
             return;
         }
 
+        if ($direct): ?>
+            <section class="direct-carte direct-page" id="direct" aria-label="Suivi en direct de la classe" data-classe="<?= $classe_id ?>" data-groupe="<?= $groupe_id ?>"></section>
+            <script type="application/json" id="json-direct"><?= json_encode(['cours' => $cours, 'direct' => $direct], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+        <?php endif;
+
         // Colonnes
         $colonnes = [];
         $parcours_vu = null;   // vue d'un parcours : mêmes états que le portail (fichiers déposés, équipe)
@@ -704,9 +760,15 @@ function page_suivi(): void
                 $colonnes[] = ['app' => $et['app'], 'activite' => $et['activite'], 'titre' => $et['titre'],
                                'groupe' => $et['app'], 'sous' => $et['activite'] !== '' ? $et['activite'] : 'tout l\'atelier'];
             }
+        } elseif (str_starts_with($vue, 'groupe:')) {   // un seul atelier
+            [$app, $nom_atelier] = explode('|', substr($vue, 7), 2) + [1 => ''];
+            foreach (activites_par_atelier($catalogue[$app] ?? [])[$nom_atelier] ?? [] as $a) {
+                $colonnes[] = ['app' => $app, 'activite' => $a['activite'], 'titre' => $a['titre'] ?: $a['activite'],
+                               'groupe' => $a['groupe'], 'sous' => ''];
+            }
         } else {
             $app = substr($vue, 4);
-            foreach ($catalogue[$app] ?? [] as $a) {
+            foreach (array_merge(...array_values(activites_par_atelier($catalogue[$app] ?? []))) as $a) {
                 $colonnes[] = ['app' => $app, 'activite' => $a['activite'], 'titre' => $a['titre'] ?: $a['activite'],
                                'groupe' => $a['groupe'], 'sous' => ''];
             }
@@ -780,7 +842,7 @@ function page_suivi(): void
                     } ?>
                     <tr class="<?= $e['actif'] ? '' : 'inactif' ?>">
                         <td class="numero fixe"><?= h($e['etiquette']) ?></td>
-                        <td class="fixe2"><a href="./?p=eleve&id=<?= (int) $e['id'] ?>"><?= nom_eleve($classe['nom'], $e['etiquette']) ?></a></td>
+                        <td class="fixe2"><span class="direct-point" data-direct="<?= (int) $e['id'] ?>"></span><a href="./?p=eleve&id=<?= (int) $e['id'] ?>"><?= nom_eleve($classe['nom'], $e['etiquette']) ?></a></td>
                         <?php foreach ($colonnes as $i => $c):
                             $etat = $etats[$i] ?? etat_etape($c['activite'], $prog[(int) $e['id']][$c['app']] ?? [], $catalogue[$c['app']] ?? []);
                             $somme += $etat['taux'];
@@ -830,6 +892,7 @@ function page_suivi(): void
                         "Effacer la liste des activités de cet atelier ? (La progression des élèves est conservée.)") ?></p>
             <?php endif; ?>
         <?php endif; ?>
+        <?php if ($direct) { script_direct(); } ?>
     </main>
     <?php
     pied();

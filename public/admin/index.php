@@ -7,6 +7,8 @@
  */
 declare(strict_types=1);
 
+date_default_timezone_set('Europe/Paris');   // date() partout à l'heure de l'établissement, quel que soit le réglage du serveur (comme fuseau())
+
 require __DIR__ . '/../../lib/commun.php';
 require __DIR__ . '/../../lib/admin_suivi.php';
 require __DIR__ . '/../../lib/admin_organisation.php';
@@ -20,6 +22,7 @@ require __DIR__ . '/../../lib/admin_import.php';
 require __DIR__ . '/../../lib/admin_tester.php';
 require __DIR__ . '/../../lib/simulation.php';
 require __DIR__ . '/../../lib/reperes.php';
+require __DIR__ . '/../../lib/suivi_direct.php';         // suivi en direct de la classe en cours (accueil, page Suivi)
 require __DIR__ . '/../../lib/admin_competences.php';
 require __DIR__ . '/../../lib/admin_catalogue.php';
 require __DIR__ . '/../../lib/admin_inspecter.php';
@@ -716,6 +719,10 @@ if ($page === 'export') {
 
 if ($page === 'connectes') {
     envoyer_eleves_connectes();   // élèves connectés, pour le plan de l'accueil (lib/admin_accueil.php)
+}
+
+if ($page === 'direct') {
+    envoyer_direct();   // suivi en direct de la classe en cours (lib/suivi_direct.php)
 }
 
 if ($page === 'secours_donnees') {

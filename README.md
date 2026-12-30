@@ -409,7 +409,14 @@ Programmer la lampe         | technostudio | charte-lampe-de-poche/P1 | https://
 
 ### Tableau de suivi
 
-Onglet **Suivi** : une classe, et au choix un parcours ou un atelier.
+Onglet **Suivi** : une classe, et au choix un parcours, un atelier ou tous les ateliers d'une application. Pendant un cours, il s'ouvre sur la classe (et le groupe) qui a cours, à l'atelier où elle travaille.
+
+**Suivi en direct** (accueil, carte « Classe en cours », et en haut de l'onglet Suivi), mis à jour toutes les 20 secondes :
+
+- le nombre d'élèves connectés, l'atelier, et une icône par élève (photo si elle est chargée sur l'ordinateur, sinon son numéro) : vert **au travail**, bleu ✓ **a fini**, orange ‖ **sans activité** enregistrée depuis 10 minutes, gris **déconnecté**, pâle **pas connecté** depuis le début du cours ;
+- **À aller voir** : les élèves sans activité puis ceux qui ont fini. « Sans activité » veut dire que rien n'a été enregistré : l'élève peut lire, câbler ou écrire sur papier ;
+- un clic sur un élève ouvre sa fiche. Les marques ‖ et ✓ sont aussi au-dessus de sa place, sur le plan de classe ;
+- sur l'accueil, la carte suit la classe choisie. Quand le cours suivant commence, un bouton propose de l'afficher ; sans geste pendant une minute, la page y passe seule.
 
 - Une ligne par élève, une colonne par activité ou par étape.
 - Chaque case indique : ✓ terminé, 3/5 en cours, vide pas commencé.
