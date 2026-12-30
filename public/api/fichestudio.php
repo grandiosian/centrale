@@ -10,6 +10,8 @@
  *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
  * GET  ?documents                → { ok, documents: [{ nom, taille, maj }] }  documents de l'enseignant (.fstudio)
  * GET  ?document=<nom>           → le document (JSON FicheStudio, images intégrées)
+ * GET  ?calendriers              → { ok, calendriers: { "c5": [{ app, atelier, titre, seances, ouvre_le, jusqu_au, doc, contenus }] } }
+ *      calendrier des ateliers de chaque classe, dans l'ordre (page Calendrier) ; « Mes ateliers » de FicheStudio le suit
  * POST ?document=<nom>           (corps : le document en JSON) → l'enregistre ; ?document=<nom>&supprimer → le retire
  *
  * Seulement pour la session enseignant (cookie centrale_admin, SameSite=Strict) ; pas d'en-tête CORS, et le POST
@@ -152,6 +154,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         envoyer_json(400, ['ok' => false, 'erreur' => 'Avancement invalide.']);
     }
     envoyer_json(200, ['ok' => true, 'maj' => time()]);
+}
+
+// --- Calendrier des ateliers de chaque classe (lecture seule ; il se modifie dans la page Calendrier) ---
+if (isset($_GET['calendriers'])) {
+    $titres = [];
+    foreach ($pdo->query('SELECT app, atelier, titre FROM catalogue_ateliers') as $r) {
+        $titres[$r['app'] . '|' . $r['atelier']] = $r['titre'];
+    }
+    $parcours = $pdo->query('SELECT id, nom FROM parcours')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $etapes = [];   // parcours → titres des ateliers de ses étapes, sans doublon
+    foreach ($pdo->query('SELECT parcours_id, titre, app, activite FROM parcours_etapes ORDER BY parcours_id, ordre') as $r) {
+        $t = $titres[$r['app'] . '|' . explode('/', (string) $r['activite'], 2)[0]] ?? $r['titre'];
+        $etapes[(int) $r['parcours_id']][$t] = true;
+    }
+    $calendriers = [];
+    foreach ($pdo->query('SELECT DISTINCT classe_id FROM progression_ateliers')->fetchAll(PDO::FETCH_COLUMN) as $cid) {
+        $fins = echeances_progression((int) $cid);
+        foreach (progression_classe((int) $cid) as $r) {
+            $cle = $r['app'] . '|' . $r['atelier'];
+            $est_parcours = $r['app'] === APP_PARCOURS;
+            $calendriers['c' . $cid][] = [
+                'app' => $r['app'], 'atelier' => (string) $r['atelier'],
+                'titre' => (string) (($est_parcours ? $parcours[(int) $r['atelier']] ?? '' : $titres[$cle] ?? '') ?: $r['atelier']),
+                'seances' => $r['seances'], 'ouvre_le' => (string) $r['ouvre_le'],
+                'jusqu_au' => (string) ($fins[$r['app']][$r['atelier']] ?? ''),
+                'doc' => $est_parcours ? '' : (string) reglage('fiche_atelier:' . $cle, ''),
+                'contenus' => $est_parcours ? array_map('strval', array_keys($etapes[(int) $r['atelier']] ?? [])) : [],
+            ];
+        }
+    }
+    envoyer_json(200, ['ok' => true, 'calendriers' => (object) $calendriers]);
 }
 
 // --- Classes, groupes (demi-groupes) et établissement ---
