@@ -29,6 +29,9 @@
  * porte url, activite, parcours, etape et app (le portail l'ouvre comme une étape de parcours) ; la carte porte apps
  * (les applications des étapes, dans l'ordre, sans doublon). Voir cartes_parcours_calendrier().
  *
+ * Classe de test (TEST, 5TEST, 4TEST : est_classe_acces_libre) : tous les ateliers de son niveau, ouverts, à la suite, sans
+ * calendrier, périodes ni fenêtres d'activation (progression_portail) ; les étapes s'ouvrent quand même une à une.
+ *
  * Vue enseignant d'un essai (« Tester à la place d'un élève », interrupteur Élève | Enseignant) : tout le catalogue
  * des ateliers de la classe, ouverts, sans calendrier ni étapes verrouillées (vue = 'enseignant' dans la réponse).
  */
@@ -51,7 +54,7 @@ $dispos = disponibilites_classe($cid);
 $evaluations = evaluations_classe($cid);   // [app][atelier] => évaluation ouverte ? (fermée sans ouverture)
 $avec_progression = isset($dispos['*progression']);
 $rang = [];   // atelier du catalogue => place dans la progression
-foreach ($avec_progression ? progression_classe($cid) : [] as $i => $r) {
+foreach ($avec_progression ? progression_portail($cid) : [] as $i => $r) {
     $rang[$r['app']][$r['atelier']] = $i;
 }
 $echeances = $avec_progression ? echeances_progression($cid) : [];   // [app][atelier] => à compléter jusqu'au
@@ -65,10 +68,11 @@ foreach ($avec_progression ? catalogue_ateliers() : [] as $r) {
 }
 
 $res = [];
-foreach (ateliers_pour_classe($eleve['classe']) as $a) {   // tous les ateliers de la classe : la disponibilité est calculée ci-dessous
+$acces_libre = est_classe_acces_libre((string) $eleve['classe']);   // classe de test : ni calendrier, ni fenêtres d'activation
+foreach (ateliers_pour_classe($acces_libre ? null : $eleve['classe']) as $a) {   // tous les ateliers de la classe : la disponibilité est calculée ci-dessous
     $app = $a['app'];
     // Fenêtres d'activation (calendrier) : disponible maintenant, « bientôt » (avec une date), ou caché.
-    $disponible = $vue_prof || atelier_disponible_maintenant($app, $cid, $gid);
+    $disponible = $vue_prof || $acces_libre || atelier_disponible_maintenant($app, $cid, $gid);
     $disponible_le = null;
     if (!$disponible) {
         $disponible_le = prochaine_disponibilite($app, $cid, $gid);

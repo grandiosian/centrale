@@ -53,6 +53,15 @@ function est_classe_test(string $nom): bool
     return (bool) preg_match('/^(?:[3-6][\s_-]?)?(?:TEST|SIM)$/i', trim($nom));
 }
 
+/**
+ * Classe de test (TEST, 5TEST, 4TEST…) : ses élèves ont tous les ateliers de leur niveau, ouverts à la suite, sans calendrier.
+ * Les classes simulées (5SIM…) n'en font pas partie : elles suivent leur calendrier, comme de vraies classes.
+ */
+function est_classe_acces_libre(string $nom): bool
+{
+    return est_classe_test($nom) && !preg_match('/SIM$/i', trim($nom));
+}
+
 /** Copies des applications servies par la Centrale (miroirs.txt) : [nom => ['date' => ISO, 'commit' => court]], d'après leur fichier .copie. */
 function copies_applications(): array
 {
