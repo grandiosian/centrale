@@ -529,7 +529,7 @@ function action_equipes(string $action): never
             break;
 
         case 'equipe_ajouter':
-            $nouvelle(count($equipes) + 1);
+            $nouvelle(max([0, ...array_map('numero_equipe', $equipes)]) + 1);   // jamais un numéro déjà porté par une équipe
             flash('Équipe ajoutée.');
             break;
 

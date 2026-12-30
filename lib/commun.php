@@ -112,6 +112,29 @@ function logo_centrale(int $hauteur = 40): string
         . 'font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">Centrale</text></svg>';
 }
 
+/**
+ * Requête dont fetch() et fetchColumn() lisent UNE ligne puis referment la lecture. Sans cela, SQLite garde la lecture
+ * ouverte tant que la requête existe : si deux élèves écrivent alors au même moment, l'un reçoit aussitôt « database is
+ * locked » (erreur 500), sans attendre busy_timeout. Pour lire plusieurs lignes : fetchAll() ou foreach, jamais
+ * fetch() en boucle.
+ */
+final class RequeteUneLigne extends PDOStatement
+{
+    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    {
+        $r = parent::fetch($mode, $cursorOrientation, $cursorOffset);
+        $this->closeCursor();
+        return $r;
+    }
+
+    public function fetchColumn(int $column = 0): mixed
+    {
+        $r = parent::fetchColumn($column);
+        $this->closeCursor();
+        return $r;
+    }
+}
+
 function db(): PDO
 {
     static $pdo = null;
@@ -126,6 +149,7 @@ function db(): PDO
     $pdo = new PDO('sqlite:' . DOSSIER_DATA . '/centrale.sqlite');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [RequeteUneLigne::class]);
     $pdo->exec('PRAGMA foreign_keys = ON');
     $pdo->exec('PRAGMA busy_timeout = 5000');
     creer_tables($pdo);
@@ -1601,6 +1625,7 @@ function identite_eleve(int $eleve_id): array
         'prefixe'           => prefixe_codes($classe),
         'surnom'            => $surnom,
         'surnom_modifiable' => reglage('surnom_modifiable', '1') === '1',
+        'equipe'            => equipe_affichee($eleve_id),   // { numero, nom } ou null
     ];
 }
 
