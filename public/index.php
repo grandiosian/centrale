@@ -76,6 +76,9 @@ body.connecte .marque-bandeau { display: none; }
 .tbid[hidden] { display: none; }
 .tbid-moi { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px 0 11px; font-weight: 600; white-space: nowrap; color: var(--texte); }
 .tbid-nom { font: 600 .86rem ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+/* numéro de groupe (travail en îlot), juste après l'identifiant ; reste visible quand la barre est étroite */
+.tbid-groupe { flex: none; min-width: 1.5em; padding: 1px 6px; border-radius: 999px; background: var(--encre); color: var(--encre-texte); font: 700 .8rem ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; text-align: center; }
+.tbid-groupe[hidden] { display: none; }
 .tbid-nom.tbid-prof { font-family: inherit; font-size: .9rem; }
 .tbid-nom.tbid-sans-nom { font-style: italic; font-weight: 500; color: var(--doux); }
 .tbid { position: relative; }
@@ -485,12 +488,16 @@ details.fait .atelier { opacity: .85; }
   // Revenir sur cette page avec le bouton « Précédent » : on remet l'avancement à jour
   window.addEventListener('pageshow', (e) => { if (e.persisted && Centrale.connecte()) { $('chargement').hidden = true; rafraichir(); } });
 
+  var majGroupe;   // posée par demarrer() : redessine l'identifiant et le numéro de groupe (var : demarrer() peut passer avant cette ligne)
+
   function demarrer(infos) {
     $('ecran-connexion').hidden = true;
     $('ecran-eleve').hidden = false;
     document.body.classList.add('connecte');
     // Widget de l'élève (comme dans NetSim, TechnoStudio, Établi 3D) : son identifiant
     const nomEleve = el('span', { class: 'tbid-nom' });
+    // Numéro de groupe, relu à chaque mise à jour du portail : l'enseignant peut changer les équipes pendant la séance
+    const groupe = el('span', { class: 'tbid-groupe', hidden: '' });
     // Vue Enseignant d'un essai : « Enseignant » ; un clic ouvre le choix de l'élève (Centrale.menuEssai, module récent)
     const majNom = () => {
       const id = Centrale.identifiant() || `${infos.classe} · ${infos.eleve}`;
@@ -499,10 +506,16 @@ details.fait .atelier { opacity: .85; }
       nomEleve.classList.toggle('tbid-prof', prof !== null);
       nomEleve.classList.remove('tbid-sans-nom');
       nomEleve.title = prof === null ? '' : `À la place de ${prof || id} · ${infos.classe} n° ${infos.eleve} — clic : changer d’élève`;
+      const q = Centrale.equipe ? Centrale.equipe() : null;
+      groupe.hidden = !q || prof !== null;
+      groupe.textContent = q ? q.numero : '';
+      groupe.title = q ? 'Ton groupe : ' + q.nom : '';
+      groupe.setAttribute('aria-label', q ? 'groupe ' + q.numero : '');
     };
     majNom();
+    majGroupe = majNom;
     const moi = el('button', { type: 'button', class: 'tbid-moi', 'aria-haspopup': 'true', 'aria-expanded': 'false',
-      title: 'Ton compte : ton identifiant, changer ton surnom' }, iconeEleve(), nomEleve, el('span', { class: 'tbid-fleche', 'aria-hidden': 'true' }, '▾'));
+      title: 'Ton compte : ton identifiant, changer ton surnom' }, iconeEleve(), nomEleve, groupe, el('span', { class: 'tbid-fleche', 'aria-hidden': 'true' }, '▾'));
     // Menu du widget : l'identifiant et « Changer mon surnom » (reprendre : c'est le widget du centre)
     const identite = el('div', { class: 'menu-eleve-identite' });
     const menu = el('div', { class: 'menu-eleve', role: 'dialog', 'aria-label': 'Ton compte' },
@@ -587,6 +600,7 @@ details.fait .atelier { opacity: .85; }
       $('liste-ateliers').replaceChildren(el('p', { class: 'vide' }, e.message));
       return;
     }
+    if (majGroupe) majGroupe();
     ateliers = parAtelier(ateliers);
     afficherAFaire(propositions);
     afficherEnCours(ateliers);

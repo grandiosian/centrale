@@ -262,6 +262,29 @@ function retirer_equipes(array $ids): int
     return $gardees;
 }
 
+/**
+ * Numéro de groupe montré à l'élève à côté de son identifiant : celui que l'enseignant lit dans le nom (« Îlot 3 »,
+ * « GR1 · Îlot 3 », « Équipe 3 »), sinon l'îlot d'où vient l'équipe (renommée), sinon son rang.
+ */
+function numero_equipe(array $equipe): int
+{
+    foreach ([$equipe['nom'], $equipe['ilot'] ?? ''] as $texte) {
+        if (preg_match('/(?:îlot|équipe|groupe)\s*(\d+)$/iu', trim((string) $texte), $m)) {
+            return (int) $m[1];
+        }
+    }
+    return (int) $equipe['ordre'];
+}
+
+/** Équipe actuelle de l'élève pour la barre du portail : { numero, nom }, ou null s'il n'en a pas. */
+function equipe_affichee(int $eleve_id): ?array
+{
+    $st = db()->prepare('SELECT q.* FROM equipes q JOIN eleves e ON e.equipe_id = q.id WHERE e.id = ? AND q.archivee = 0');
+    $st->execute([$eleve_id]);
+    $q = $st->fetch();
+    return $q ? ['numero' => numero_equipe($q), 'nom' => (string) $q['nom']] : null;
+}
+
 /** Membres d'une équipe : les élèves actuels, ou ceux d'alors pour une ancienne équipe. */
 function membres_equipe(array $equipe): array
 {

@@ -115,6 +115,9 @@ if (isset($entree['etape']) && $entree['etape'] !== '') {
     $etape = null;
 }
 
+// Verrou pris AVANT de lire la version : deux coéquipiers qui enregistrent au même instant passent l'un après l'autre, et le
+// second est prévenu (409). Une réponse d'erreur arrête la requête : la transaction est alors annulée.
+$pdo->exec('BEGIN IMMEDIATE');
 $st = $pdo->prepare('SELECT * FROM projet_fichiers WHERE parcours_id = ? AND proprietaire = ? AND nom = ?');
 $st->execute([$pid, $proprio['cle'], $nom]);
 $ancien = $st->fetch();
@@ -122,6 +125,9 @@ $ancien = $st->fetch();
 if (!empty($entree['supprimer'])) {
     if ($ancien) {
         $pdo->prepare('DELETE FROM projet_fichiers WHERE id = ?')->execute([$ancien['id']]);
+    }
+    $pdo->exec('COMMIT');
+    if ($ancien) {
         effacer_fichier_stocke($ancien['chemin']);
     }
     envoyer_json(200, ['ok' => true]);
@@ -161,6 +167,7 @@ $pdo->prepare('INSERT INTO projet_fichiers (parcours_id, proprietaire, nom, chem
                ON CONFLICT (parcours_id, proprietaire, nom) DO UPDATE SET chemin = excluded.chemin, taille = excluded.taille,
                type = excluded.type, maj = excluded.maj, version = excluded.version, auteur_id = excluded.auteur_id, etape = excluded.etape')
     ->execute([$pid, $proprio['cle'], $nom, $chemin, $taille, $type, $maintenant, $version, $eleve['id'], $etape]);
+$pdo->exec('COMMIT');
 if ($ancien) {
     effacer_fichier_stocke($ancien['chemin']);
 }

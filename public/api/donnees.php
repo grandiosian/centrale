@@ -88,7 +88,7 @@ if ($usage > quota_eleve_octets()) {
 }
 
 $maintenant = time();
-$pdo->beginTransaction();
+$pdo->exec('BEGIN IMMEDIATE');   // lecture puis écriture : le verrou est pris dès le début, sinon deux élèves peuvent se bloquer
 
 // Historique : on garde l'ancienne valeur si la dernière version a plus de 10 minutes.
 if ($ancien && $ancien['valeur'] !== $json) {
@@ -108,7 +108,7 @@ if ($ancien && $ancien['valeur'] !== $json) {
 $pdo->prepare('INSERT INTO donnees (eleve_id, app, cle, valeur, taille, maj) VALUES (?, ?, ?, ?, ?, ?)
                ON CONFLICT (eleve_id, app, cle) DO UPDATE SET valeur = excluded.valeur, taille = excluded.taille, maj = excluded.maj')
     ->execute([$eleve['id'], $app, $cle, $json, $taille, $maintenant]);
-$pdo->commit();
+$pdo->exec('COMMIT');
 
 envoyer_json(200, ['ok' => true, 'maj' => $maintenant,
     'espace' => ['utilise' => usage_eleve($eleve['id']), 'quota' => quota_eleve_octets()]]);

@@ -157,6 +157,7 @@ Dans **Parcours**, l'enchaînement des étapes est vérifié avec les descripteu
 | `await Centrale.supprimerFichier(nom)` | Supprime un fichier |
 | `await Centrale.listeRessources()` / `chargerRessource(nom)` | Fichiers déposés par l'enseignant pour l'atelier |
 | `Centrale.session()` | Infos de l'élève connecté (`classe`, `eleve`, `espace`) |
+| `Centrale.equipe()` | Groupe de l'élève (travail en îlot) : `{ numero, nom }`, ou `null` |
 | `Centrale.deconnexion()` | Envoie ce qui reste à enregistrer, puis déconnecte |
 | `Centrale.nomFichier("sb3")` / `telecharger(contenu, nom)` | Nom standard, enregistrement sur l'ordinateur |
 | `Centrale.progression(activite, infos)` | Signale l'avancement (voir partie 4) |
@@ -523,6 +524,7 @@ Un parcours peut enchaîner plusieurs applications : NetSim → Établi 3D → T
 
 **Côté élève** (portail) :
 
+- le **numéro de son groupe** est affiché juste après son identifiant, dans la barre du haut (« 4F-LHA-LoutreAgile ③ » ; au survol : « Ton groupe : Îlot 3 »). C'est le numéro du nom de l'équipe (« Îlot 3 », « Équipe 3 »), sinon celui de son îlot (`numero_equipe`). Rien sans équipe. Il suit un changement d'équipe dès que le portail se met à jour (retour sur la page) ;
 - les étapes s'affichent avec leur consigne, les fichiers reçus et produits, et un cadenas tant qu'elles ne sont pas ouvertes ;
 - en équipe, la carte du parcours montre **son équipe** (nom, son rôle), ses coéquipiers par leur **identifiant** (jamais leur nom) avec leur rôle, et le **dossier de l'équipe** : chaque fichier, qui l'a déposé, quand, sa version, et un bouton pour le télécharger (`equipe_pour_eleve`, champ `equipe` de la carte dans `api/ateliers.php`) ;
 - un élève sans équipe dans un parcours en équipe est prévenu qu'il travaille seul en attendant.
@@ -541,6 +543,10 @@ if (info) {
 ```
 
 En équipe, si un coéquipier a enregistré le même fichier depuis votre lecture, `sauver` lève une erreur avec `e.conflit = true` et `e.auteur`. L'application recharge alors le fichier, ou force l'enregistrement avec `{ forcer: true }`.
+
+`charger` qui renvoie `null` compte comme une lecture : si un coéquipier crée le fichier entre-temps, `sauver` signale aussi le conflit.
+
+**Vérifier que tout tient avec une classe entière** : `php outils/simuler-parcours-equipe.php` crée une copie temporaire avec une classe fictive (24 élèves, 6 îlots de 4), connecte tout le monde en même temps, fait déposer et modifier les fichiers des équipes au même instant, change les équipes en pleine séance, puis efface la copie. `--garder` la laisse pour l'ouvrir dans un navigateur. La base et la clé secrète du poste ne sont jamais touchées.
 
 Les étapes verrouillées refusent les dépôts. Les fichiers comptent dans l'espace de l'élève qui les dépose.
 
@@ -704,7 +710,7 @@ Toutes les requêtes, sauf `login.php`, `catalogue.php`, `atelier-fichier.php` e
 
 | Requête | Rôle |
 |---|---|
-| `POST login.php` `{code, app}` | → `{classe, eleve, jeton, expire, espace, depot}` |
+| `POST login.php` `{code, app}` | → `{classe, eleve, jeton, expire, espace, depot, equipe: {numero, nom} \| null}` |
 | `POST deconnexion.php` | Invalide le jeton |
 | `GET essai.php` / `POST essai.php` `{eleve}` | Session d'essai de l'enseignant seulement : classes et élèves (classe, numéro, identifiant ; classes de test d'abord) / nouvelle session d'essai pour cet élève, même vue → `{jeton, expire}` |
 | `GET donnees.php?app=&cle=` | → `{existe, valeur, maj}` |

@@ -43,7 +43,9 @@ avec les applications, dans [public/passerelle/](public/passerelle/). Vue d'ense
 ## Essayer en local
 - Copier le dépôt dans le dossier de travail temporaire, avec une copie de `data/`, puis `php -S 127.0.0.1:8099 -t public`. Après chaque modification, recopier les fichiers changés dans la copie. Les applications se recopient dans `public/miroir/<app>/` (TechnoStudio sans `node_modules`, `.git`, `tests`, `serveur-compilation` ; Établi 3D depuis `dist/`).
 - Élève test : espace enseignant → Applications → « Ouvrir son portail » (élève TEST-…). Le navigateur garde les fichiers en cache : `fetch(url, {cache:'reload'})` puis recharger.
-- Il n'y a pas de tests automatiques : `php -l` sur chaque fichier modifié, puis vérification dans le navigateur (enseignant et élève).
+- Parcours en équipe, connexions simultanées : `php outils/simuler-parcours-equipe.php` (classe fictive dans une copie temporaire) après toute modification des équipes, du dossier de projet ou de la connexion.
+- SQLite et élèves simultanés : `fetch()` / `fetchColumn()` lisent une seule ligne puis referment la lecture (`RequeteUneLigne`, lib/commun.php ; plusieurs lignes : `fetchAll()`), et une transaction qui lit avant d'écrire commence par `BEGIN IMMEDIATE`. Sinon : « database is locked ».
+- Il n'y a pas d'autres tests automatiques : `php -l` sur chaque fichier modifié, puis vérification dans le navigateur (enseignant et élève).
 
 ## Publier
 Push sur `main` → `.github/workflows/deploy.yml` envoie le site sur alwaysdata et construit les miroirs (`miroirs.txt`). Le déploiement écrit `version.json` (commit, date, message, mise en ligne ; hors de `public/`, non versionné) : la **barre du bas** de l'espace enseignant (`barre_pied()` dans `public/admin/index.php`, `version_deployee()` et `copies_applications()` dans `lib/commun.php`) affiche cette version et le commit de chaque copie d'application ; sans `version.json` (essai local), elle lit `.git`. Les applications sont poussées **avant** la Centrale. Pour vérifier : comparer le `shasum` d'un fichier modifié, en ligne et en local. Messages de commit en français, du type `feat(portail): …` / `fix(api): …`.

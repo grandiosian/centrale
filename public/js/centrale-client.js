@@ -1073,7 +1073,10 @@
 
   /** Ateliers proposés à la classe, avec l'avancement de l'élève et la liste des activités. */
   async function ateliers() {
-    return (await requeteJSON('ateliers.php', { method: 'GET' })).ateliers;
+    var d = await requeteJSON('ateliers.php', { method: 'GET' });
+    var s = session();
+    if (s && d.equipe !== undefined) { s.equipe = d.equipe; enregistrerSession(s); }   // équipe changée pendant la séance
+    return d.ateliers;
   }
 
   /** Activités proposées par le professeur à l'élève (classe ou groupe), avec son avancement. */
@@ -1256,7 +1259,10 @@
     charger: async function (nom, options) {
       options = options || {};
       var reponse = await requete('projet.php', {}, { parcours: parcoursCourant(options.parcours), nom: nom });
-      if (reponse.status === 404) return null;
+      if (reponse.status === 404) {   // pas encore de fichier : si un coéquipier le crée entre-temps, sauver() le dira
+        versionsProjet[nom] = 0;
+        return null;
+      }
       if (!reponse.ok) {
         var e = {};
         try { e = await reponse.json(); } catch (x) { /* rien */ }
@@ -1319,6 +1325,12 @@
   function identifiant() {
     var s = session();
     return s ? (s.identifiant || '') : '';
+  }
+
+  /** Groupe de l'élève (travail en îlot) : { numero, nom }, ou null s'il n'est dans aucune équipe. */
+  function equipe() {
+    var s = session();
+    return (s && s.equipe) || null;
   }
 
   /**
@@ -1844,6 +1856,7 @@
     reprendreSession: reprendreSession,
     afficherConnexion: afficherConnexion,
     identifiant: identifiant,
+    equipe: equipe,
     nomAffiche: nomAffiche,
     nomEnseignant: nomEnseignant,
     etape: etape,

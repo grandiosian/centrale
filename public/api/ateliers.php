@@ -5,7 +5,8 @@
  *
  * → { ok, ateliers: [ { app, nom, description, url, icone, taux, terminees, total, maj,
  *        activites: [ { id, titre, groupe, statut: a_faire|commence|termine, texte, propose,
- *                       disponible, ouvre_le, jusqu_au, revision } ] } ] }
+ *                       disponible, ouvre_le, jusqu_au, revision } ] } ], equipe: { numero, nom } | null }
+ *   equipe : groupe actuel de l'élève (l'enseignant peut le changer pendant la séance), montré à côté de son identifiant.
  *   revision : atelier remis en avant par l'enseignant dans le Calendrier (section « Révisions » du portail).
  *   atelier_ouvrir : lien propre à l'atelier (« #atelier=premiers-pas »), ajouté à l'adresse de l'application.
  *
@@ -180,4 +181,4 @@ if ($avec_progression) {
     $res = array_merge($res, cartes_parcours_calendrier($eleve, $prog, $vue_prof));
 }
 
-envoyer_json(200, ['ok' => true, 'ateliers' => $res, 'vue' => $vue_prof ? 'enseignant' : 'eleve']);
+envoyer_json(200, ['ok' => true, 'ateliers' => $res, 'equipe' => equipe_affichee((int) $eleve['id']), 'vue' => $vue_prof ? 'enseignant' : 'eleve']);
