@@ -17,6 +17,8 @@
  *      calendrier des ateliers de chaque classe, dans l'ordre (page Calendrier) ; « Mes ateliers » de FicheStudio le suit
  * POST ?document=<nom>           (corps : le document en JSON) → l'enregistre ; ?document=<nom>&supprimer → le retire
  *      &nouveau : 409 si ce document existe déjà (envoi groupé de « Mes ateliers » : rien n'est jamais remplacé)
+ *      &garder&lu=<maj>-<taille> : mise à jour groupée ; la version remplacée est gardée (une par document), 409 si le document a
+ *      changé depuis qu'il a été lu. &revenir : échange le document et la version gardée (GET ?documents : « avant » = sa date)
  * GET  ?resumes                  → { ok, resumes: { "<document>": { taille, maj, lecture, resume, mini } } }  cartes de « Mes ateliers »
  *      (résumé et petite image), pour ne pas télécharger tous les documents ; absentes si le document a changé depuis
  * POST ?resume=<document>        { lecture, resume, mini } → les enregistre
@@ -88,6 +90,12 @@ function ecrire_fichier_enseignant(string $chemin, string $corps, bool $nouveau 
         envoyer_json(500, ['ok' => false, 'erreur' => 'Enregistrement impossible sur le serveur.']);
     }
     return true;
+}
+
+/** Version gardée d'un document lors de la dernière mise à jour : data/fichestudio/avant/. */
+function version_avant(string $nom): string
+{
+    return DOSSIER_DOCS . '/avant/' . $nom . '.fstudio';
 }
 
 // --- Résumés et miniatures des documents (cartes de « Mes ateliers ») : data/fichestudio/resumes/ ---
@@ -177,10 +185,11 @@ if (isset($_GET['piece'])) {
 if (isset($_GET['documents'])) {
     $liste = [];
     foreach (glob(DOSSIER_DOCS . '/*.fstudio') ?: [] as $f) {
-        $liste[] = ['nom' => basename($f, '.fstudio'), 'taille' => filesize($f), 'maj' => filemtime($f)];
+        $liste[] = ['nom' => basename($f, '.fstudio'), 'taille' => filesize($f), 'maj' => filemtime($f),
+                    'avant' => @filemtime(version_avant(basename($f, '.fstudio'))) ?: null];
     }
     usort($liste, fn($a, $b) => strcasecmp($a['nom'], $b['nom']));
-    envoyer_json(200, ['ok' => true, 'documents' => $liste]);
+    envoyer_json(200, ['ok' => true, 'documents' => $liste, 'garde' => true]);
 }
 if (isset($_GET['document'])) {
     $nom = nom_document((string) $_GET['document']);
@@ -210,6 +219,21 @@ if (isset($_GET['document'])) {
             unlink($chemin);
         }
         @unlink(DOSSIER_RESUMES . '/' . $nom . '.json');
+        @unlink(version_avant($nom));
+        envoyer_json(200, ['ok' => true]);
+    }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['revenir'])) {
+        $avant = version_avant($nom);
+        if (!is_file($chemin) || !is_file($avant)) {
+            envoyer_json(404, ['ok' => false, 'erreur' => "Pas de version gardée pour ce document."]);
+        }
+        $tmp = $avant . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (!rename($chemin, $tmp) || !rename($avant, $chemin) || !rename($tmp, $avant)) {
+            if (!is_file($chemin)) {   // jamais sans document
+                @rename(is_file($tmp) ? $tmp : $avant, $chemin);
+            }
+            envoyer_json(500, ['ok' => false, 'erreur' => 'Retour impossible sur le serveur.']);
+        }
         envoyer_json(200, ['ok' => true]);
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -226,6 +250,20 @@ if (isset($_GET['document'])) {
         // contrôle léger (le document peut peser des dizaines de Mo) : objet JSON au format FicheStudio
         if (($corps[0] ?? '') !== '{' || !preg_match('/"format"\s*:\s*"fichestudio"/', $corps)) {
             envoyer_json(400, ['ok' => false, 'erreur' => "Ce n'est pas un document FicheStudio."]);
+        }
+        if (isset($_GET['garder'])) {   // la copie d'abord : si elle échoue (disque plein), rien n'est remplacé
+            if (!is_file($chemin) || (string) ($_GET['lu'] ?? '') !== filemtime($chemin) . '-' . filesize($chemin)) {
+                envoyer_json(409, ['ok' => false, 'erreur' => 'Ce document a changé sur la Centrale entre-temps : recommencez.']);
+            }
+            $avant = version_avant($nom);
+            if (!is_dir(dirname($avant))) {
+                mkdir(dirname($avant), 0700, true);
+            }
+            $copie = $avant . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (!@copy($chemin, $copie) || filesize($copie) !== filesize($chemin) || !touch($copie, filemtime($chemin)) || !rename($copie, $avant)) {
+                @unlink($copie);
+                envoyer_json(507, ['ok' => false, 'erreur' => "Copie de l'ancienne version impossible sur le serveur (place insuffisante ?)."]);
+            }
         }
         if (!ecrire_fichier_enseignant($chemin, $corps, isset($_GET['nouveau']))) {
             envoyer_json(409, ['ok' => false, 'erreur' => 'Ce document est déjà sur la Centrale.']);
