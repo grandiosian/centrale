@@ -6,6 +6,9 @@
  * GET  → { ok, classes: [{ id: "c5", nom, court, niveau, etablissement, groupes: [{ id: "c5g2", nom }] }],
  *          cours: { cible, libelle, debut, fin, maintenant } | null,      (cours en cours, sinon le prochain du jour)
  *          avancement: { "<cible>": { "<document>": {…} } } }
+ * GET  ?ateliers                 → { ok, cours: { cible, intitule, debut, fin, moment: encours|fini|prochain } | null,
+ *          ateliers: { "c5": [{ cle, titre, groupe, etat, ouvre_le, jusqu_au, fichier, devine, present }] } }
+ *      tous les ateliers de chaque classe et leur fiche papier (lib/correction_ateliers.php) ; lecture seule
  * POST { cible, doc, avancement: {…} | null, age? }  → enregistre (ou efface) l'avancement d'une classe pour un document
  *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
  * GET  ?documents                → { ok, documents: [{ nom, taille, maj }] }  documents de l'enseignant (.fstudio)
@@ -208,6 +211,18 @@ foreach ($pdo->query('SELECT * FROM classes ORDER BY nom COLLATE NOCASE') as $c)
 // établissements réels d'abord, puis classes sans établissement (TEST…), puis simulées ; par nom
 usort($classes, fn($a, $b) => ($a['simule'] <=> $b['simule']) ?: (($a['etablissement'] === '') <=> ($b['etablissement'] === ''))
     ?: strcasecmp($a['etablissement'], $b['etablissement']) ?: strcasecmp($a['nom'], $b['nom']));
+
+// --- Ateliers de chaque classe et cours du moment (espace Présentation) : lecture seule ---
+if (isset($_GET['ateliers'])) {
+    require_once __DIR__ . '/../../lib/admin_accueil.php';        // atelier_courant_classe(), fiche_pour_atelier()
+    require_once __DIR__ . '/../../lib/reperes.php';              // atelier où travaillent les élèves, à défaut de calendrier
+    require_once __DIR__ . '/../../lib/correction_ateliers.php';
+    $ateliers = [];
+    foreach ($pdo->query('SELECT * FROM classes')->fetchAll() as $c) {
+        $ateliers['c' . $c['id']] = ateliers_correction_classe($c);
+    }
+    envoyer_json(200, ['ok' => true, 'cours' => cours_correction(), 'ateliers' => (object) $ateliers]);
+}
 
 // --- Cours en cours (ou terminé depuis moins de 10 min, pour marquer la fin), sinon le prochain du jour ---
 $cours = null;
