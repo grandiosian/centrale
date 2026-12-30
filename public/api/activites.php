@@ -7,6 +7,8 @@
  * POST { app, activites: [ { id, titre, groupe?, total?, competences? }, … ] }   (dans l'ordre souhaité)
  *      competences : codes du référentiel (/passerelle/competences.json) travaillés par l'activité, ex. ["SFC15.5.1"]
  *      Remplace le catalogue de l'atelier. Une liste identique à la précédente ne fait rien.
+ *      Les ateliers transférés par la Centrale (ateliers/<app>/) ne sont ni retirés ni modifiés ici : l'application ne
+ *      les connaît que s'ils ont déjà été ouverts sur le poste de l'élève, la Centrale lit leurs activités elle-même.
  */
 declare(strict_types=1);
 
@@ -29,13 +31,14 @@ if (count($liste) > 500) {
     envoyer_json(413, ['ok' => false, 'erreur' => '500 activités maximum par atelier.']);
 }
 
+$transferes = fichiers_ateliers_centrale($app);   // [id de l'atelier => fichier]
 $propres = [];
 foreach (array_values($liste) as $i => $a) {
     if (!is_array($a)) {
         continue;
     }
     $id = activite_propre((string) ($a['id'] ?? ''));
-    if ($id === '' || isset($propres[$id])) {
+    if ($id === '' || isset($propres[$id]) || isset($transferes[strstr($id . '/', '/', true)])) {
         continue;
     }
     $propres[$id] = [
@@ -46,7 +49,7 @@ foreach (array_values($liste) as $i => $a) {
         'ordre'  => $i,
     ];
 }
-if (!$propres) {
+if (!$propres && !$transferes) {
     envoyer_json(400, ['ok' => false, 'erreur' => 'Aucune activité valide (chaque activité doit avoir un "id").']);
 }
 
@@ -64,6 +67,9 @@ foreach ($propres as $id => $a) {
     $ins->execute([$app, $id, $a['titre'], $a['groupe'], $a['total'], $a['ordre'], $a['competences']]);
 }
 $pdo->commit();
+if ($transferes) {
+    synchroniser_ateliers_centrale(true);   // remet les activités des ateliers transférés
+}
 definir_reglage('catalogue:' . $app, $empreinte);
 
 envoyer_json(200, ['ok' => true, 'change' => true, 'nombre' => count($propres)]);
