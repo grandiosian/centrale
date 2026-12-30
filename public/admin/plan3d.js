@@ -534,7 +534,7 @@ window.PlanSalle3D = (function () {
         g.fillRect(x + 7, 22, 12, 6);
         return x + 30;
       }
-      var rep = t.indexOf('rep-') === 0 && window.PlanSalle && PlanSalle.REPERES ? PlanSalle.REPERES[t.slice(4)] : null;
+      var rep = t.indexOf('rep-') === 0 && window.PlanSalle && PlanSalle.REPERES ? PlanSalle.REPERES[t.slice(4)] || (PlanSalle.DIRECT || {})[t.slice(4)] : null;
       var cl = t.indexOf('cl-') === 0 && window.PlanSalle && PlanSalle.CLASSE ? PlanSalle.CLASSE[t] : null;   // dont cl-dehors
       if (t.indexOf('ob:') === 0) {   // observation de la séance : « P+ », « P++ » en vert, « C− », « C−− » en rouge (foncé si fort)
         var morceaux = t.split(':'), niv = +morceaux[2], texteOb = morceaux[1] + (niv > 0 ? '+' : '−') + (Math.abs(niv) > 1 ? (niv > 0 ? '+' : '−') : '');

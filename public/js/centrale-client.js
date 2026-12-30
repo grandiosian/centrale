@@ -1817,6 +1817,16 @@
     if (document.visibilityState === 'hidden') toutEnvoyer();
   });
 
+  /* Présence : un signal par minute tant que la page est visible, pour que l'enseignant voie l'élève connecté même s'il lit une
+     consigne ou reste sur le portail (sans cela, il disparaissait après 3 minutes sans rien enregistrer). Sans effet hors connexion. */
+  function signalerPresence() {
+    var s = session();
+    if (document.visibilityState !== 'visible' || !config.api || !s || !s.jeton) return;
+    fetch(url('presence.php'), { headers: { 'X-Jeton': s.jeton }, cache: 'no-store' }).catch(function () { /* pas de réseau : au prochain */ });
+  }
+  setInterval(signalerPresence, 60000);
+  document.addEventListener('visibilitychange', signalerPresence);
+
   var Centrale = {
     init: init,
     connexion: connexion,

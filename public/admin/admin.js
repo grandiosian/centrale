@@ -765,6 +765,7 @@
     besoins: besoinsLocaux,
     typesBesoins: typesBesoins,
     pastilles: pastilles,
+    afficher: afficherNoms,   // après avoir remplacé une partie de la page (suivi en direct)
     ajouterBesoins: function (classe, paires) { ajouterBesoins(classe, paires); afficherNoms(); },
     ajouterCodes: ajouterCodes,
     codes: codesLocaux,
