@@ -47,7 +47,8 @@ function cours_correction(): ?array
  * Tous les ateliers d'une classe : son calendrier (dans l'ordre), les autres ateliers de son niveau, puis les fiches papier
  * de son niveau (ou déjà corrigées avec elle) qui ne sont reliées à aucun de ces ateliers.
  * [ { cle, titre, groupe: calendrier|niveau|fiche, etat: encours|passe|avenir|'', ouvre_le, jusqu_au,
- *     fichier (nom du document, '' sans fiche), devine, present } ]
+ *     fichier (nom du document, '' sans fiche), devine, present,
+ *     suivi: { "c5": { eleves, commences, finis, taux }, "c5g2": … } (avancement_ateliers_classe ; absent s'il n'y en a pas) } ]
  */
 function ateliers_correction_classe(array $classe): array
 {
@@ -101,5 +102,59 @@ function ateliers_correction_classe(array $classe): array
                                    'fichier' => $d, 'devine' => false, 'present' => in_array($d, $documents, true)];
         }
     }
+    foreach (avancement_ateliers_classe($id, array_intersect_key($catalogue, $res)) as $cle => $suivi) {
+        $res[$cle]['suivi'] = $suivi;
+    }
     return array_values($res);
+}
+
+/**
+ * Où en est la classe (et chacun de ses groupes) dans des ateliers du catalogue, d'après l'avancement enregistré par les
+ * applications : [ « app|atelier » => [ « c5 » => [eleves, commences, finis, taux (moyenne, 0 à 100)], « c5g2 » => … ] ].
+ * Sans l'évaluation (fermée par défaut) ni les feuilles SEGPA (« atelier/S-P1 », à la place des autres pour quelques élèves) :
+ * elles empêcheraient un atelier d'être fini. Un atelier sans activité déclarée (session
+ * libre) n'a pas d'avancement : il est absent du résultat.
+ */
+function avancement_ateliers_classe(int $classe_id, array $catalogue): array
+{
+    $st = db()->prepare('SELECT id, groupe_id FROM eleves WHERE classe_id = ? AND actif = 1');
+    $st->execute([$classe_id]);
+    $cibles = [];   // cible => élèves
+    foreach ($st->fetchAll() as $e) {
+        $cibles['c' . $classe_id][] = (int) $e['id'];
+        if ($e['groupe_id']) {
+            $cibles['c' . $classe_id . 'g' . $e['groupe_id']][] = (int) $e['id'];
+        }
+    }
+    if (!$cibles) {
+        return [];
+    }
+    $prog = progression_eleves($cibles['c' . $classe_id]);
+    $res = [];
+    foreach ($catalogue as $cle => $r) {
+        $acts = array_filter(array_column($r['activites'], null, 'id'), fn($id) => !est_activite_evaluation((string) $id) && !preg_match('#/S-#', (string) $id), ARRAY_FILTER_USE_KEY);
+        if (!$acts) {
+            continue;
+        }
+        $etats = [];
+        foreach ($cibles['c' . $classe_id] as $id) {
+            $etats[$id] = etat_etape('', array_intersect_key($prog[$id][$r['app']] ?? [], $acts), $acts);
+        }
+        foreach ($cibles as $cible => $ids) {
+            $siens = array_intersect_key($etats, array_flip($ids));
+            $res[$cle][$cible] = [
+                'eleves' => count($siens),
+                'commences' => count(array_filter($siens, fn($e) => $e['statut'] !== 'a_faire')),
+                'finis' => count(array_filter($siens, fn($e) => $e['statut'] === 'termine')),
+                'taux' => (int) floor(100 * array_sum(array_column($siens, 'taux')) / count($siens) + 1e-6),
+            ];
+        }
+    }
+    return $res;
+}
+
+/** Applications du catalogue : [ app => nom ], pour ranger les ateliers par application. */
+function applications_correction(): array
+{
+    return array_column(db()->query('SELECT app, nom FROM ateliers ORDER BY ordre, nom')->fetchAll(), 'nom', 'app');
 }

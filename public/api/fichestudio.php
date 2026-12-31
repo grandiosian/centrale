@@ -7,7 +7,8 @@
  *          cours: { cible, libelle, debut, fin, maintenant } | null,      (cours en cours, sinon le prochain du jour)
  *          avancement: { "<cible>": { "<document>": {…} } } }
  * GET  ?ateliers                 → { ok, cours: { cible, intitule, debut, fin, moment: encours|fini|prochain } | null,
- *          ateliers: { "c5": [{ cle, titre, groupe, etat, ouvre_le, jusqu_au, fichier, devine, present }] } }
+ *          ateliers: { "c5": [{ cle, titre, groupe, etat, ouvre_le, jusqu_au, fichier, devine, present, suivi }] },
+ *          applications: { "netsim": "NetSim" } }      (suivi : avancement des élèves, { "c5": { eleves, commences, finis, taux } })
  *      tous les ateliers de chaque classe et leur fiche papier (lib/correction_ateliers.php) ; lecture seule
  * POST { cible, doc, avancement: {…} | null, age? }  → enregistre (ou efface) l'avancement d'une classe pour un document
  *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
@@ -374,7 +375,7 @@ if (isset($_GET['ateliers'])) {
     foreach ($pdo->query('SELECT * FROM classes')->fetchAll() as $c) {
         $ateliers['c' . $c['id']] = ateliers_correction_classe($c);
     }
-    envoyer_json(200, ['ok' => true, 'cours' => cours_correction(), 'ateliers' => (object) $ateliers]);
+    envoyer_json(200, ['ok' => true, 'cours' => cours_correction(), 'applications' => (object) applications_correction(), 'ateliers' => (object) $ateliers]);
 }
 
 // --- Cours en cours (ou terminé depuis moins de 10 min, pour marquer la fin), sinon le prochain du jour ---
