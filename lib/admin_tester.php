@@ -307,12 +307,27 @@ function adresse_exercice_essai(string $app, string $atelier, string $activite):
             }
         }
     }
-    $e = $adresse !== '' ? eleve_essai_choisi() : null;
+    $e = $adresse !== '' ? eleve_exercice() : null;
     if (!$e) {
         return $adresse;
     }
     [$base, $hash] = array_pad(explode('#', $adresse, 2), 2, '');
     return $base . '#centrale=' . rawurlencode(jeton_session_eleve($e['id'])) . ($hash !== '' ? '&' . $hash : '');
+}
+
+/**
+ * Élève de test du panneau « Exercice » de FicheStudio : celui choisi dans sa liste (réglage « eleve_exercice », gardé d'un
+ * ordinateur et d'un jour à l'autre), sinon le même que « Ouvrir ». Toujours un élève de test.
+ */
+function eleve_exercice(): ?array
+{
+    $choisi = (int) reglage('eleve_exercice');
+    foreach (eleves_test() as $e) {
+        if ($e['test'] && $e['id'] === $choisi) {
+            return $e;
+        }
+    }
+    return eleve_essai_choisi();
 }
 
 /** Lien « Ouvrir » d'un atelier : passe par ./?p=essayer (session d'essai), avec le jeton de sécurité de la page. */

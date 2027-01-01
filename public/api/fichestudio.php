@@ -14,6 +14,8 @@
  *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
  * POST ?exercice { app, atelier, activite }  → { ok, adresse } : exercice d'une application, à afficher à côté de la fiche
  *      (session d'essai d'un élève de test, lib/admin_tester.php ; l'adresse contient son jeton : jamais en cache)
+ * GET  ?eleve_essai               → { ok, eleves: [{ id, classe, nom }], choisi } : élèves de test proposés pour ces exercices
+ * POST ?eleve_essai { eleve }     → { ok } : élève retenu pour les prochains (400 si ce n'est pas un élève de test)
  * GET  ?documents                → { ok, documents: [{ nom, taille, maj }] }  documents de l'enseignant (.fstudio)
  * GET  ?document=<nom>           → le document (JSON FicheStudio, images intégrées)
  * GET  ?calendriers              → { ok, calendriers: { "c5": [{ app, atelier, titre, seances, ouvre_le, jusqu_au, doc, contenus }] } }
@@ -274,6 +276,27 @@ if (isset($_GET['document'])) {
         envoyer_json(200, ['ok' => true, 'nom' => $nom, 'taille' => strlen($corps), 'maj' => time()]);
     }
     envoyer_json(405, ['ok' => false, 'erreur' => 'Méthode non prise en charge.']);
+}
+
+// --- Élève de test avec lequel ces exercices s'ouvrent (jamais un vrai élève : son travail serait modifié) ---
+if (isset($_GET['eleve_essai'])) {
+    require_once __DIR__ . '/../../lib/admin_tester.php';
+    $tests = array_values(array_filter(eleves_test(), fn($e) => $e['test']));
+    header('Cache-Control: no-store');
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+            envoyer_json(415, ['ok' => false, 'erreur' => 'JSON attendu.']);
+        }
+        $e = json_decode((string) file_get_contents('php://input', false, null, 0, 4096), true);
+        $id = is_array($e) && is_int($e['eleve'] ?? null) ? $e['eleve'] : 0;
+        if (!in_array($id, array_column($tests, 'id'), true)) {
+            envoyer_json(400, ['ok' => false, 'erreur' => "Cet élève n'est pas un élève de test."]);
+        }
+        definir_reglage('eleve_exercice', (string) $id);
+        envoyer_json(200, ['ok' => true]);
+    }
+    envoyer_json(200, ['ok' => true, 'choisi' => eleve_exercice()['id'] ?? 0, 'eleves' => array_map(
+        fn($e) => ['id' => $e['id'], 'classe' => $e['classe'], 'nom' => $e['identifiant'] ?: $e['classe'] . ' · ' . $e['etiquette']], $tests)]);
 }
 
 // --- Exercice d'une application, affiché par FicheStudio à côté de la fiche ---
