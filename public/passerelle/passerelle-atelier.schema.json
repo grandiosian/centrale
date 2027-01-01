@@ -86,11 +86,12 @@
             "score_max": { "type": "string" },
             "details": { "type": "string" },
             "constats": { "type": "string", "description": "Quand et comment l'application envoie des constats de compétences (COMPETENCES.md)." },
-            "mesures": { "type": "string", "description": "Mesures du travail de l'élève (temps actif, essais, délai de réponse) : voir SPECIFICATION.md, § mesures." }
+            "mesures": { "type": "string", "description": "Mesures du travail de l'élève (temps actif, essais, délai de réponse) : voir SPECIFICATION.md, § mesures." },
+            "etapes": { "type": "string", "description": "État de chaque étape (réussie, passée, réussie après coup) : voir SPECIFICATION.md, § etapes." }
           },
           "additionalProperties": false
         },
-        "champs_non_utilises": { "type": "array", "items": { "enum": ["titre", "faites", "total", "statut", "score", "score_max", "details", "constats", "mesures"] } },
+        "champs_non_utilises": { "type": "array", "items": { "enum": ["titre", "faites", "total", "statut", "score", "score_max", "details", "constats", "mesures", "etapes"] } },
         "format": { "$ref": "#/$defs/schemaOuRef" }
       }
     },

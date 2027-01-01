@@ -11,6 +11,8 @@
  * POST … constats: [ { competence: "SFC15.5.1", reussi, indices?, essais?, preuve? } ]  → évaluations (source = l'application)
  * POST … mesures: { temps_actif, essais, questions, premier_coup, revelees, delai_median, detail: [ { q, essais, ok1, okA, delai, revele } ] }
  *      Monitoring (facultatif) : cumuls de l'application, qui REMPLACENT les précédents (SPECIFICATION.md, § mesures).
+ * POST … etapes: [ { t: texte, e: "r" réussie | "p" passée | "a" réussie après coup | "d" déclarée | "o" d'office | "" } ]
+ *      État de chaque étape (facultatif) : le meilleur est gardé (SPECIFICATION.md, § etapes).
  * GET  (sans app)      → { ok, progression: { app: [ … ] } }
  */
 declare(strict_types=1);

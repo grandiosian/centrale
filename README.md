@@ -423,6 +423,7 @@ Onglet **Suivi** : une classe, et au choix un parcours, un atelier ou tous les a
 
 - Une ligne par élève, une colonne par activité ou par étape.
 - Chaque case indique : ✓ terminé, 3/5 en cours, vide pas commencé.
+- **Étapes passées** (NetSim depuis la version 1.25) : « ✓ 4/6 » sur fond orangé = atelier terminé, mais 4 étapes vraiment réussies sur 6. Un clic sur la case donne la liste : réussie, passée, réussie après coup (passée puis réussie), déclarée par l'élève. La page de l'élève montre la même liste (« étapes »). Pour un atelier terminé avant, seul le nombre d'étapes passées est connu.
 - On y trouve aussi le pourcentage d'avancement, la dernière activité et le total « terminé par » de chaque colonne.
 - Les noms s'affichent depuis votre ordinateur.
 - **Exporter (CSV)** produit le tableau avec les noms, à ouvrir dans un tableur.

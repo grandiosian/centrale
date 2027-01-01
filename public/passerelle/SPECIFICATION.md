@@ -108,6 +108,27 @@ Une application peut joindre à chaque envoi de progression des mesures sur le t
 - Ce sont des durées et des compteurs, rattachés au code pseudonyme de l'élève comme le reste de la progression : rien de nominatif.
 - Une application qui les envoie décrit `mesures` dans `progression.champs`.
 
+#### Champ facultatif `etapes` (réussies ou passées)
+
+Une application où l'élève peut passer une étape (NetSim) envoie l'état de chaque étape. `faites` compte les étapes passées ; `etapes` dit lesquelles sont vraiment réussies.
+
+```jsonc
+"etapes": [ { "t": "Relie PC 1 au switch.", "e": "r" }, { "t": "Fais un ping vers PC 2.", "e": "p" } ]
+```
+
+| `e` | Sens |
+|---|---|
+| `r` | Réussie : vérifiée par l'application. |
+| `p` | Passée, pas réussie. |
+| `a` | Réussie après coup : passée d'abord, puis réussie. |
+| `d` | Déclarée par l'élève : l'application ne sait pas la vérifier. |
+| `o` | Validée d'office (sans objet) : ni comptée, ni montrée. |
+| vide | Pas encore faite. |
+
+- La liste est complète et dans l'ordre à chaque envoi (100 étapes au plus, `t` : 300 caractères).
+- La Centrale garde le meilleur état : une étape réussie le reste ; `p` puis `r` devient `a`.
+- Le Suivi montre « ✓ 4/6 » quand des étapes ont été passées, et la liste au clic.
+
 ### 2.4 `donnees`
 
 Une entrée par clé de `Centrale.sauver` / `charger`. Chaque entrée contient :

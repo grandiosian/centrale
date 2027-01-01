@@ -582,11 +582,13 @@ function section_mesures_classe(array $colonnes, array $eleves, array $prog): vo
 }
 
 /** $cible : ['eleve', 'app', 'activite', 'total'] pour que l'enseignant puisse valider l'étape (clic, admin.js). */
-function cellule_suivi(array $etat, string $titre, array $cible = []): string
+/** $bilan : bilan_etapes() de l'élève pour cette activité (étapes réussies / passées), ou null. */
+function cellule_suivi(array $etat, string $titre, array $cible = [], ?array $bilan = null): string
 {
     $classes = ['a_faire' => 'st-a-faire', 'commence' => 'st-commence', 'termine' => 'st-termine'];
+    $passees = $bilan['passees'] ?? 0;
     $contenu = match ($etat['statut']) {
-        'termine'  => '✓' . ($etat['texte'] !== '' && !preg_match('#^(\d+)/\1$#', $etat['texte']) ? ' <small>' . h($etat['texte']) . '</small>' : ''),
+        'termine'  => $passees ? '✓ <small>' . $bilan['reussies'] . '/' . $bilan['total'] . '</small>' : '✓' . ($etat['texte'] !== '' && !preg_match('#^(\d+)/\1$#', $etat['texte']) ? ' <small>' . h($etat['texte']) . '</small>' : ''),
         'commence' => $etat['texte'] !== '' ? h($etat['texte']) : '…',
         default    => '',
     };
@@ -594,6 +596,10 @@ function cellule_suivi(array $etat, string $titre, array $cible = []): string
         . ($etat['texte'] !== '' ? ' (' . $etat['texte'] . ')' : '')
         . ($etat['maj'] ? ' · ' . date('d/m H:i', $etat['maj']) : '');
     $marques = '';
+    if ($bilan && $etat['statut'] !== 'a_faire') {
+        $info .= ' · ' . texte_bilan_etapes($bilan);
+        $marques .= $passees ? ' avec-passees' : '';
+    }
     if (!empty($etat['prof'])) {
         $info .= ' · validé par vous le ' . date('d/m', (int) $etat['prof']);
         $marques .= ' valide-prof';
@@ -604,10 +610,12 @@ function cellule_suivi(array $etat, string $titre, array $cible = []): string
     }
     $data = '';
     if ($cible) {
-        $info .= $cible['app'] === 'technostudio' && str_contains((string) $cible['activite'], '/') ? ' — clic : voir la feuille, valider' : ' — clic : valider';
+        $info .= $cible['app'] === 'technostudio' && str_contains((string) $cible['activite'], '/') ? ' — clic : voir la feuille, valider' : (($bilan['liste'] ?? []) ? ' — clic : voir les étapes, valider' : ' — clic : valider');
         $data = ' data-eleve="' . (int) $cible['eleve'] . '" data-app="' . h($cible['app']) . '" data-activite="' . h($cible['activite']) . '"'
             . ' data-total="' . h((string) ($cible['total'] ?? '')) . '" data-titre="' . h($titre) . '" data-statut="' . h($etat['statut']) . '"'
             . (!empty($etat['prof']) ? ' data-prof="1"' : '')
+            . ($bilan ? ' data-bilan="' . h(texte_bilan_etapes($bilan)) . '"' : '')
+            . (($bilan['liste'] ?? []) ? ' data-etapes="' . h(implode(',', array_column($bilan['liste'], 'e'))) . '"' : '')
             . (isset($cible['parcours']) ? ' data-parcours="' . (int) $cible['parcours'] . '" data-ordre="' . (int) $cible['ordre'] . '"' : '');
     }
     $pct = (int) round($etat['taux'] * 100);
@@ -789,6 +797,17 @@ function page_suivi(): void
         $st->execute($groupe_id ? [$classe_id, $groupe_id] : [$classe_id]);
         $eleves = $st->fetchAll();
         $prog = progression_eleves(array_map(fn($e) => (int) $e['id'], $eleves));
+        ajouter_passees_avant($prog);
+        // Texte des étapes, une fois par colonne (fenêtre ouverte au clic sur une case, admin.js)
+        $textes_etapes = [];
+        foreach ($colonnes as $i => $c) {
+            foreach ($prog as $p) {
+                if ($c['activite'] !== '' && !empty($p[$c['app']][$c['activite']]['etapes'])) {
+                    $textes_etapes[$i] = array_column(json_decode($p[$c['app']][$c['activite']]['etapes'], true) ?: [], 't');
+                    break;
+                }
+            }
+        }
 
         // Groupes d'en-tête (ex. « 5e · Débutant », ou l'atelier pour un parcours)
         $groupes = [];
@@ -801,6 +820,7 @@ function page_suivi(): void
             }
         }
         $avec_groupes = count(array_filter($groupes, fn($g) => $g['nom'] !== '')) > 0;
+        $avec_etapes = (bool) array_filter($colonnes, fn($c) => $c['app'] === 'netsim') || $textes_etapes;
         $termines_col = array_fill(0, count($colonnes), 0);
         $total_classe = 0.0;
         ?>
@@ -812,6 +832,7 @@ function page_suivi(): void
         <?php else: ?>
             <div class="titre-section" style="margin-top:20px">
                 <p class="legende"><span class="pastille st-termine">✓</span> terminé
+                    <?php if ($avec_etapes): ?><span class="pastille st-termine avec-passees">✓ <small>4/6</small></span> terminé avec des étapes passées (4 réussies sur 6)<?php endif; ?>
                     <span class="pastille st-commence" style="--taux:50%">3/5</span> en cours
                     <span class="pastille st-a-faire"></span> pas commencé</p>
                 <a class="btn secondaire" href="./?p=hors_ligne&classe=<?= (int) $classe_id ?>">Travail hors ligne</a>
@@ -827,8 +848,8 @@ function page_suivi(): void
                 <?php endif; ?>
                 <tr>
                     <th class="fixe">N°</th><th class="fixe2">Élève</th>
-                    <?php foreach ($colonnes as $c): ?>
-                        <th class="col-act" title="<?= h($c['titre'] . ($c['sous'] ? ' (' . $c['app'] . ' · ' . $c['sous'] . ')' : '')) ?>"><span><?= h($c['titre']) ?></span></th>
+                    <?php foreach ($colonnes as $i => $c): ?>
+                        <th class="col-act"<?= isset($textes_etapes[$i]) ? ' data-textes="' . h((string) json_encode($textes_etapes[$i], JSON_UNESCAPED_UNICODE)) . '"' : '' ?> title="<?= h($c['titre'] . ($c['sous'] ? ' (' . $c['app'] . ' · ' . $c['sous'] . ')' : '')) ?>"><span><?= h($c['titre']) ?></span></th>
                     <?php endforeach; ?>
                     <th>Avancement</th><th>Dernière activité</th>
                 </tr>
@@ -854,7 +875,8 @@ function page_suivi(): void
                             echo cellule_suivi($etat, $c['titre'], $c['activite'] !== '' || isset($catalogue[$c['app']])
                                 || $parcours_vu
                                 ? ['eleve' => (int) $e['id'], 'app' => $c['app'], 'activite' => $c['activite'], 'total' => $tot]
-                                    + ($parcours_vu ? ['parcours' => (int) $parcours_vu['id'], 'ordre' => $i] : []) : []);
+                                    + ($parcours_vu ? ['parcours' => (int) $parcours_vu['id'], 'ordre' => $i] : []) : [],
+                                $c['activite'] !== '' ? bilan_etapes($prog[(int) $e['id']][$c['app']][$c['activite']] ?? null) : null);
                         endforeach;
                         $pct = (int) round(100 * $somme / count($colonnes));
                         $total_classe += $pct; ?>
@@ -1494,6 +1516,8 @@ function section_avancement_eleve(int $eleve_id): void
 {
     $st = db()->prepare('SELECT * FROM progression WHERE eleve_id = ? ORDER BY app, debut');
     $st->execute([$eleve_id]);
+    $prog = progression_eleves([$eleve_id]);
+    ajouter_passees_avant($prog);
     $lignes = $st->fetchAll();
     if (!$lignes) {
         return;
@@ -1504,16 +1528,18 @@ function section_avancement_eleve(int $eleve_id): void
         <div class="defile"><table>
             <thead><tr><th>Atelier</th><th>Activité</th><th>État</th><th>Résultat</th><th>Temps actif · essais</th><th>Commencée</th><th>Terminée</th><th>Détails</th></tr></thead>
             <tbody>
-            <?php foreach ($lignes as $p): $etat = etat_etape($p['activite'], [$p['activite'] => $p], []); ?>
+            <?php foreach ($lignes as $p): $etat = etat_etape($p['activite'], [$p['activite'] => $p], []);
+                $bilan = bilan_etapes($prog[$eleve_id][$p['app']][$p['activite']] ?? null); ?>
                 <tr>
                     <td><code><?= h($p['app']) ?></code></td>
                     <td><?= h($p['titre'] !== '' ? $p['titre'] : $p['activite']) ?></td>
                     <td><?= $p['statut'] === 'termine' ? '<span class="ok">✓ terminée</span>' : 'en cours' ?></td>
-                    <td><?= h($etat['texte']) ?></td>
+                    <td><?= h($etat['texte']) ?><?= $bilan ? '<br><span class="' . ($bilan['passees'] ? 'alerte' : 'discret') . '">' . h(texte_bilan_etapes($bilan)) . '</span>' : '' ?></td>
                     <td><?= a_des_mesures($p) ? h(texte_mesures($p)) . ($p['delai_median'] !== null ? '<br><span class="discret">1re réponse après ' . duree_courte((int) $p['delai_median']) . ' (médiane)</span>' : '') : '<span class="discret">—</span>' ?></td>
                     <td><?= quand((int) $p['debut']) ?></td>
                     <td><?= quand($p['fin'] ? (int) $p['fin'] : null) ?></td>
                     <td><?php $dq = json_decode((string) ($p['mesures'] ?? ''), true) ?: []; ?>
+                        <?php if ($bilan && $bilan['liste']): ?><details><summary>étapes</summary><?= liste_etapes($bilan['liste']) ?></details><?php endif; ?>
                         <?php if ($dq): ?><details><summary>questions</summary><?= tableau_questions_mesures($dq) ?></details><?php endif; ?>
                         <?php if ($p['details']): ?><details><summary>réponses</summary><pre class="code"><?=
                         h((string) json_encode(json_decode($p['details']), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre></details><?php endif; ?></td>

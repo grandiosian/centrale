@@ -58,7 +58,7 @@ function creer_tables_hors_ligne(PDO $pdo): void
    ====================================================================== */
 
 /**
- * Enregistre un envoi d'avancement { titre?, statut?, faites?, total?, score?, score_max?, details?, mesures?, constats? }
+ * Enregistre un envoi d'avancement { titre?, statut?, faites?, total?, score?, score_max?, details?, mesures?, etapes?, constats? }
  * en gardant le MEILLEUR résultat. $origine : 'app' (en ligne) ou 'hors-ligne'. $constats : false pour ne pas les
  * enregistrer. Lève InvalidArgumentException (code HTTP en code) si l'envoi est refusé.
  * Renvoie ['ligne' => ligne finale, 'constats' => nombre enregistré].
@@ -165,6 +165,13 @@ function ecrire_avancement_eleve(int $eleve_id, string $app, string $activite, a
                        mesures = COALESCE(?, mesures) WHERE eleve_id = ? AND app = ? AND activite = ?')
             ->execute([$mesures['temps_actif'], $mesures['essais'], $mesures['questions'], $mesures['premier_coup'], $mesures['revelees'],
                 $mesures['delai_median'], $mesures['detail'], $eleve_id, $app, $activite]);
+    }
+
+    // État de chaque étape (réussie, passée, réussie après coup…) : le meilleur essai est gardé
+    $etapes = etapes_recues($e['etapes'] ?? null);
+    if ($etapes !== null) {
+        $pdo->prepare('UPDATE progression SET etapes = ? WHERE eleve_id = ? AND app = ? AND activite = ?')
+            ->execute([fusionner_etapes($ancien['etapes'] ?? null, $etapes), $eleve_id, $app, $activite]);
     }
 
     // Constats de compétences joints par l'application : [{ competence, reussi, indices, essais, preuve } | { competence, niveau }]

@@ -1976,7 +1976,7 @@
     table.querySelectorAll('tbody tr, tfoot tr').forEach(function (tr) {
       lignes.push(Array.prototype.map.call(tr.children, function (td) {
         if (td.classList.contains('cellule') && td.dataset.taux !== undefined) {
-          if (td.classList.contains('st-termine')) return 'terminé';
+          if (td.classList.contains('st-termine')) return 'terminé' + (td.classList.contains('avec-passees') ? ' (' + td.textContent.replace('✓', '').trim().replace('/', ' sur ') + ' réussies)' : '');
           if (td.classList.contains('st-commence')) return td.textContent.trim() || 'en cours';
           return '';
         }
@@ -2480,6 +2480,24 @@
   }
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') fermerRevue(); });
 
+  /* Étapes de l'élève (lib/etapes_activite.php, ETATS_ETAPE) : réussie, passée, réussie après coup… Textes sur l'en-tête de la colonne. */
+  var ETATS = { r: ['✓', 'réussie'], a: ['✓', 'réussie après coup'], d: ['•', 'déclarée par l’élève'], p: ['–', 'passée, pas réussie'], '': ['', 'pas encore faite'] };
+  function listeEtapes(td) {
+    var th = table.querySelector('thead tr:last-child').children[td.cellIndex], textes = [];
+    try { textes = JSON.parse((th && th.dataset.textes) || '[]'); } catch (e) { /* sans texte */ }
+    var ol = document.createElement('ol'); ol.className = 'etapes-eleve';
+    td.dataset.etapes.split(',').forEach(function (e, i) {
+      if (!ETATS[e]) return;   // validée d'office : sans objet
+      var li = document.createElement('li'); li.className = 'et-' + (e || 'vide');
+      var b = document.createElement('b'); b.textContent = ETATS[e][0];
+      var x = document.createElement('span'), em = document.createElement('em');
+      em.textContent = ETATS[e][1];
+      x.append((textes[i] || 'Étape ' + (i + 1)) + ' ', em);
+      li.append(b, x); ol.append(li);
+    });
+    return ol;
+  }
+
   table.addEventListener('click', function (ev) {
     var td = ev.target.closest('td.cellule[data-eleve]');
     if (!td) return;
@@ -2503,6 +2521,11 @@
     var s = document.createElement('p'); s.className = 'mv-sous';
     s.textContent = td.dataset.titre + (td.dataset.parcours ? ' (étape ' + (+td.dataset.ordre + 1) + ' du parcours)' : '') + ' · ' + statut + (td.dataset.prof ? ' · validée par vous' : '');
     menu.append(t, s);
+    if (td.dataset.bilan) {
+      var bi = document.createElement('p'); bi.className = 'mv-bilan'; bi.textContent = td.dataset.bilan + '.';
+      menu.append(bi);
+    }
+    if (td.dataset.etapes) menu.append(listeEtapes(td));
     var actions = document.createElement('div'); actions.className = 'mv-actions';
     if (td.dataset.statut !== 'termine' || (td.dataset.parcours && !td.dataset.prof)) {
       var v = document.createElement('button'); v.type = 'button'; v.className = 'petit';
