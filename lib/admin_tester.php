@@ -8,7 +8,7 @@
  * sont proposés : d'abord ceux des classes de test et simulées, puis ceux des vraies classes (le travail fait à leur
  * place s'enregistre dans leur dossier, la liste le signale). Dans une session d'essai, les applications proposent
  * un interrupteur « Élève | Enseignant » dans la barre du haut (TechnoStudio : Centrale.session().essai).
- * Inclus par public/admin/index.php (utilise ses fonctions d'affichage et jeton_session_eleve).
+ * Inclus par public/admin/index.php (utilise ses fonctions d'affichage) et, pour l'essai d'un exercice, par public/api/fichestudio.php.
  */
 declare(strict_types=1);
 
@@ -275,6 +275,44 @@ function eleve_essai_choisi(): ?array
         }
     }
     return null;
+}
+
+/** Session de 2 h au nom d'un élève, ouverte par l'enseignant (aperçu, élèves test). Seule l'empreinte du jeton est gardée. */
+function jeton_session_eleve(int $eleve_id): string
+{
+    $jeton = bin2hex(random_bytes(32));
+    // essai = 1 : session de l'enseignant qui teste à la place de l'élève (les applications proposent alors la vue enseignant)
+    db()->prepare('INSERT INTO sessions (jeton_hash, eleve_id, expire, essai, vue) VALUES (?, ?, ?, 1, ?)')
+        ->execute([hash('sha256', $jeton), $eleve_id, time() + 2 * 3600, 'eleve']);
+    return $jeton;
+}
+
+/**
+ * Adresse d'un exercice pour le panneau de FicheStudio (à côté de la fiche) : session d'essai d'un élève de test, comme
+ * « Ouvrir », donc jamais le travail d'un vrai élève ; sans élève test, en visiteur. $activite : une activité précise de l'atelier
+ * (« e5-1 », « radar/P2 »), vide = l'atelier. Ni « retour » ni « centrale_atelier » : dans le panneau, on ne va pas au portail.
+ * Chaîne vide si l'atelier ou l'activité n'est pas au catalogue.
+ */
+function adresse_exercice_essai(string $app, string $atelier, string $activite): string
+{
+    $adresse = '';
+    foreach (catalogue_ateliers($app) as $r) {
+        if ($r['atelier'] === $atelier) {
+            $adresse = adresse_ouvrir_atelier($r);
+            if ($activite !== '' && $activite !== $atelier) {
+                if (!in_array($activite, array_column($r['activites'], 'id'), true)) {
+                    return '';
+                }
+                $adresse = $adresse === '' ? '' : preg_replace('/[?#].*$/', '', $adresse) . '#activite=' . rawurlencode($activite);
+            }
+        }
+    }
+    $e = $adresse !== '' ? eleve_essai_choisi() : null;
+    if (!$e) {
+        return $adresse;
+    }
+    [$base, $hash] = array_pad(explode('#', $adresse, 2), 2, '');
+    return $base . '#centrale=' . rawurlencode(jeton_session_eleve($e['id'])) . ($hash !== '' ? '&' . $hash : '');
 }
 
 /** Lien « Ouvrir » d'un atelier : passe par ./?p=essayer (session d'essai), avec le jeton de sécurité de la page. */

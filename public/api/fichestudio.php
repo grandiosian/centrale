@@ -12,6 +12,8 @@
  *      tous les ateliers de chaque classe et leur fiche papier (lib/correction_ateliers.php) ; lecture seule
  * POST { cible, doc, avancement: {…} | null, age? }  → enregistre (ou efface) l'avancement d'une classe pour un document
  *      (age : ms depuis la modification ; 409 si la Centrale a plus récent).
+ * POST ?exercice { app, atelier, activite }  → { ok, adresse } : exercice d'une application, à afficher à côté de la fiche
+ *      (session d'essai d'un élève de test, lib/admin_tester.php ; l'adresse contient son jeton : jamais en cache)
  * GET  ?documents                → { ok, documents: [{ nom, taille, maj }] }  documents de l'enseignant (.fstudio)
  * GET  ?document=<nom>           → le document (JSON FicheStudio, images intégrées)
  * GET  ?calendriers              → { ok, calendriers: { "c5": [{ app, atelier, titre, seances, ouvre_le, jusqu_au, doc, contenus }] } }
@@ -272,6 +274,22 @@ if (isset($_GET['document'])) {
         envoyer_json(200, ['ok' => true, 'nom' => $nom, 'taille' => strlen($corps), 'maj' => time()]);
     }
     envoyer_json(405, ['ok' => false, 'erreur' => 'Méthode non prise en charge.']);
+}
+
+// --- Exercice d'une application, affiché par FicheStudio à côté de la fiche ---
+if (isset($_GET['exercice'])) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+        envoyer_json(415, ['ok' => false, 'erreur' => 'JSON attendu.']);
+    }
+    require_once __DIR__ . '/../../lib/admin_tester.php';
+    $e = json_decode((string) file_get_contents('php://input', false, null, 0, 4096), true);
+    $lu = fn(string $k) => is_array($e) && is_string($e[$k] ?? null) ? $e[$k] : '';
+    $adresse = adresse_exercice_essai($lu('app'), $lu('atelier'), $lu('activite'));
+    header('Cache-Control: no-store');
+    if ($adresse === '') {
+        envoyer_json(404, ['ok' => false, 'erreur' => "Cet exercice n'est plus au catalogue de la Centrale."]);
+    }
+    envoyer_json(200, ['ok' => true, 'adresse' => $adresse]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

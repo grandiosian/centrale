@@ -99,16 +99,6 @@ function jeton_compte_test(): string
     return jeton_session_eleve($eid);
 }
 
-/** Session de 2 h au nom d'un élève, ouverte par l'enseignant (aperçu, élèves test). Seule l'empreinte du jeton est gardée. */
-function jeton_session_eleve(int $eleve_id): string
-{
-    $jeton = bin2hex(random_bytes(32));
-    // essai = 1 : session de l'enseignant qui teste à la place de l'élève (les applications proposent alors la vue enseignant)
-    db()->prepare('INSERT INTO sessions (jeton_hash, eleve_id, expire, essai, vue) VALUES (?, ?, ?, 1, ?)')
-        ->execute([hash('sha256', $jeton), $eleve_id, time() + 2 * 3600, 'eleve']);
-    return $jeton;
-}
-
 /** Petit formulaire POST d'une ligne (bouton d'action). */
 function bouton(string $action, string $libelle, array $champs = [], string $classe = '', string $confirmer = '', string $titre = ''): string
 {
