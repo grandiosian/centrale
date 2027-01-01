@@ -133,7 +133,7 @@ body.barre-serree .brand { margin-right: 0; }
 .logo-app svg { width: 64%; height: 64%; display: block; }
 .app-technostudio.logo-app svg { width: 74%; height: 74%; }
 .tb-icone.logo-app { border-radius: 7px; }
-.carte.atelier[class*="app-"] { border-left: 5px solid var(--app-bande, var(--app)); }
+.carte.atelier[class*="app-"], .carte.serie[class*="app-"] { border-left: 5px solid var(--app-bande, var(--app)); }
 .tb-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tb-barres { display: inline-flex; gap: 2px; align-items: flex-end; flex: none; }
 .tb-barres i { width: 5px; height: 14px; border-radius: 2px; background: var(--bord); }
@@ -165,6 +165,8 @@ main { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: 12px 16
 h1 { margin: 0 0 6px; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.015em; }
 h2.section { font-size: 1.25rem; margin: 32px 0 12px; }
 .sous { color: var(--doux); margin: 0 0 20px; }
+#ecran-eleve .sous { margin-bottom: 12px; }
+#ecran-eleve > div > h2.section { margin: 14px 0 8px; }
 .carte { background: var(--surface); border: 1px solid var(--bord); border-radius: 12px; padding: 18px; }
 button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; cursor: pointer;
          border: 1px solid var(--encre); background: var(--encre); color: var(--encre-texte); white-space: nowrap; }
@@ -257,7 +259,7 @@ button[disabled] { opacity: .45; cursor: default; }
 .atelier .desc { color: var(--doux); font-size: .92rem; margin: 6px 0 0; }
 .atelier .compte { font-size: .85rem; color: var(--doux); }
 .atelier .pied { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; }
-.atelier .pied > button:last-child { margin-left: auto; }
+.atelier .pied .barre-prog { flex: 1 1 120px; margin: 0; }
 /* parcours en équipe : l'équipe de l'élève (coéquipiers, rôles) et le dossier de projet partagé */
 .equipe-bloc { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--code-fond); font-size: .88rem; display: flex; flex-direction: column; gap: 6px; }
 .equipe-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -269,29 +271,54 @@ button[disabled] { opacity: .45; cursor: default; }
 .equipe-dossier li { display: flex; align-items: center; gap: 8px; }
 .equipe-dossier li .f-nom { font-family: ui-monospace, monospace; font-size: .82rem; overflow-wrap: anywhere; }
 .equipe-dossier li .f-qui { color: var(--doux); font-size: .78rem; flex: 1; }
-.colonne .equipe-dossier, .colonne .equipe-membres { display: none; }
-.atelier.bientot { opacity: .62; filter: grayscale(1); background: color-mix(in srgb, var(--bord) 18%, var(--surface)); }
-/* Mes ateliers : « Mon atelier en cours » en haut (un seul, en grand), puis quatre colonnes */
-.colonnes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; margin-top: 32px; }
-@media (max-width: 1000px) { .colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .colonnes { grid-template-columns: 1fr; } }
-.colonne { border: 1px solid var(--bord); border-top: 4px solid var(--col); border-radius: 14px; padding: 14px;
+/* Mes ateliers : « Mon atelier en cours » en haut (un seul, en grand), puis « En cours » sur toute la largeur, puis une colonne
+   par autre état qui contient quelque chose (--n : leur nombre) ; un atelier = une ligne, et les ateliers d'une même application sont repliés ensemble */
+.colonnes { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 14px; align-items: start; margin-top: 18px; }
+@media (max-width: 1000px) { .colonnes { grid-template-columns: repeat(min(var(--n, 3), 2), minmax(0, 1fr)); } }
+@media (max-width: 640px) { .colonnes { grid-template-columns: minmax(0, 1fr); } }
+.colonne { border: 1px solid var(--bord); border-top: 4px solid var(--col); border-radius: 14px; padding: 10px;
   background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.col-encours { --col: var(--surligneur); }
-.col-encours h2.section .nb, .col-encours .col-ico { color: var(--surligneur-texte); background: var(--surligneur); } .col-complete { --col: var(--ok); } .col-bientot { --col: var(--doux); } .col-revision { --col: var(--violet); }
-.colonne h2.section { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 1.05rem; }
+.col-encours { --col: var(--surligneur); --fort: var(--encre); } .col-complete { --col: var(--ok); --fort: var(--ok); }
+.col-bientot { --col: var(--doux); --fort: var(--doux); } .col-revision { --col: var(--violet); --fort: var(--violet); }
+.colonne.col-encours { grid-column: 1 / -1; }
+.colonne h2.section { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; font-size: 1.05rem; }
 .colonne h2.section .nb { margin-left: auto; background: color-mix(in srgb, var(--col) 16%, var(--surface)); color: var(--col); }
 .col-ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: .85rem;
   background: color-mix(in srgb, var(--col) 16%, var(--surface)); color: var(--col); }
-.pile { display: flex; flex-direction: column; gap: 10px; }
-.colonne .atelier { padding: 12px 14px; }
-.colonne .atelier .icone { width: 36px; height: 36px; font-size: 1.2rem; border-radius: 8px; }
-.colonne .atelier h3 { font-size: 1rem; }
-.colonne .atelier .desc { display: none; }
-.colonne .atelier .barre-prog { height: 6px; margin: 8px 0 2px; }
-.col-complete .atelier .barre-prog i { background: var(--ok); }
-.col-revision .atelier .barre-prog i { background: var(--violet); }
-.col-revision .atelier .pied > button:last-child { background: var(--violet); border-color: var(--violet); }
+.colonne.col-encours h2.section .nb, .col-encours .col-ico { color: var(--surligneur-texte); background: var(--surligneur); }
+.pile { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 6px; align-items: start; }
+.ligne { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 7px 8px 7px 10px; border-radius: 10px; }
+.ligne.ouvrable { cursor: pointer; }
+.ligne.ouvrable:hover { border-color: var(--fort); }
+.ligne .icone, .serie > summary .icone { width: 32px; height: 32px; font-size: 1.1rem; border-radius: 8px; }
+.ligne h3, .serie h3 { margin: 0; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
+.ligne-infos { font-size: .78rem; line-height: 1.45; color: var(--doux); }
+.ligne-infos > * + *::before { content: ' · '; font-weight: 400; }
+.ligne-infos button.lien { font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ligne .barre-prog { height: 4px; margin: 4px 0 1px; }
+.ligne .barre-prog i { background: var(--fort); }
+.ligne .activites { grid-column: 1 / -1; margin-top: 6px; }
+.ligne button.aller { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 1rem; }
+.ligne button.aller, .ligne button.aller.secondaire { border-color: var(--fort); }
+.ligne button.aller { background: var(--fort); } .ligne button.aller.secondaire { background: transparent; color: var(--fort); }
+.ligne.bientot { background: color-mix(in srgb, var(--bord) 18%, var(--surface)); }
+.ligne.bientot .icone { filter: grayscale(1); opacity: .7; }
+/* ateliers d'une même application, repliés ; ouverte, la série prend toute la largeur de sa colonne */
+.serie { padding: 0; border-radius: 10px; }
+.serie[open] { grid-column: 1 / -1; }
+.serie summary { list-style: none; cursor: pointer; }
+.serie summary::-webkit-details-marker { display: none; }
+.serie > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-radius: 10px; }
+.serie > summary:hover h3, .theme > summary:hover { color: var(--encre); }
+.serie summary::after { content: '▾'; color: var(--doux); transition: transform .15s; }
+.serie[open] > summary::after, .theme[open] > summary::after { transform: rotate(180deg); }
+.ligne-infos .rebours-bientot, .ligne-infos button { white-space: nowrap; }
+.serie > .pile, .serie > .theme { margin: 0 8px 8px; }
+.serie .ligne { grid-template-columns: minmax(0, 1fr) auto; }
+.serie .ligne > .icone { display: none; }
+.serie .carte.atelier[class*="app-"] { border-left-width: 1px; }
+.theme > summary { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 4px; border-top: 1px solid var(--bord); font-size: .84rem; font-weight: 700; }
+.theme > summary small { margin-left: auto; font-weight: 500; color: var(--doux); }
 .col-vide { margin: 0; padding: 8px 2px; color: var(--doux); font-size: .9rem; }
 h2.section .nb { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--code-fond); color: var(--doux); font-size: .78rem; vertical-align: middle; }
 /* l'atelier en cours : liseré jaune tout autour, la bande de gauche garde la couleur de son application */
@@ -306,7 +333,7 @@ h2.section .nb { display: inline-grid; place-items: center; min-width: 24px; hei
 .courant-etiquette > b { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--encre); }
 .courant-suite strong { font-size: 1.05rem; flex: 1 1 180px; min-width: 0; }
 .courant-go { font-size: 1rem; padding: 10px 20px; border-radius: 999px; }
-.courant-validite { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 999px; background: var(--surface); font-size: .8rem; color: var(--doux); white-space: nowrap; }
+.courant-validite { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 999px; background: var(--surface); font-size: .8rem; color: var(--doux); }
 .courant-validite.limite { color: var(--encre); font-weight: 600; }
 .courant-validite.proche { color: #b3261e; }
 /* applications d'un parcours : grandes icônes, le nom en bulle */
@@ -318,7 +345,6 @@ h2.section .nb { display: inline-grid; place-items: center; min-width: 24px; hei
   .courant-apps .icone-mini { width: 32px; height: 32px; border-radius: 9px; }
   .courant-go { margin-left: auto; padding: 9px 14px; font-size: .95rem; }
 }
-.atelier.courant .pied > button:last-child { display: none; }   /* le grand bouton « Continuer » suffit */
 details.bloc-ateliers > summary { list-style: none; cursor: pointer; }
 details.bloc-ateliers > summary::-webkit-details-marker { display: none; }
 details.bloc-ateliers > summary h2::before { content: '▸ '; color: var(--doux); }
@@ -326,8 +352,7 @@ details.bloc-ateliers[open] > summary h2::before { content: '▾ '; }
 details.fait .atelier { opacity: .85; }
 .bloc-ateliers { margin: 0; padding: 0; border: 0; background: none; }
 @media (max-width: 980px) { .tb-bouton .tbid-txt { display: none; } .tb-bouton { padding: 0 10px; } }
-.atelier.bientot .pied { justify-content: space-between; align-items: center; }
-.rebours-bientot { font-weight: 700; color: var(--doux); font-variant-numeric: tabular-nums; }
+.rebours-bientot { font-weight: 700; font-variant-numeric: tabular-nums; }
 .activites { list-style: none; margin: 10px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--bord); }
 .activites .groupe { font-size: .82rem; font-weight: 700; color: var(--doux); padding: 10px 0 2px; }
 .activites li.act { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 0;
@@ -795,24 +820,17 @@ details.fait .atelier { opacity: .85; }
     minuterieBientot = setInterval(maj, 1000);
   }
 
-  function carteAtelier(a, ouverts) {
-    const statut = statutAtelier(a);
-    if (statut === 'bientot') {
-      const node = el('div', { class: 'carte atelier bientot app-' + a.app },
-        el('div', { class: 'atelier-tete' }, iconeApp(a.app, a.icone),
-          el('div', {}, a.appli ? el('div', { class: 'appli' }, a.appli) : null, el('h3', {}, a.nom), el('div', { class: 'compte' }, 'Pas encore ouvert'))),
-        a.description ? el('p', { class: 'desc' }, a.description) : null,
-        el('div', { class: 'pied' },
-          el('span', { class: 'rebours-bientot', 'data-ts': String(a.disponible_le || 0) }, '…'),
-          el('button', { disabled: 'disabled', title: "Cet atelier s'ouvrira automatiquement le jour venu" }, 'Bientôt')));
-      return { statut, node };
-    }
-    const av = avancement(a), pct = Math.round(av.taux * 100);
-    const libelle = enRevision(a) ? 'Réviser' : a.terminees === a.total && a.total ? 'Revoir' : av.commence ? 'Continuer' : 'Ouvrir';
-    const bouton = el('button', {}, libelle);
+  /** Mots du bouton d'un atelier. */
+  function libelleAtelier(a) {
+    return enRevision(a) ? 'Réviser' : a.terminees === a.total && a.total ? 'Revoir' : avancement(a).commence ? 'Continuer' : 'Ouvrir';
+  }
+  function ouvrirAtelier(a) {
     // progression de la classe (étapes une à une) : le bouton ouvre la prochaine étape, pas toute l'application
-    const pasAPas = (a.activites || []).some((x) => x.verrou);
-    bouton.onclick = () => (pasAPas || a.appli ? reprendreAtelier(a) : ouvrir(a.url, undefined, undefined, undefined, a.nom));
+    if (a.appli || (a.activites || []).some((x) => x.verrou)) reprendreAtelier(a);
+    else ouvrir(a.url, undefined, undefined, undefined, a.nom);
+  }
+  /** « Voir les étapes » d'un atelier : la liste (repliée, sauf si elle était ouverte avant la mise à jour). */
+  function listeEtapes(a, ouverts) {
     const liste = el('ul', { class: 'activites', 'data-app': a.cle || a.app });
     liste.hidden = !ouverts.has(a.cle || a.app);
     let groupe = null;
@@ -836,20 +854,120 @@ details.fait .atelier { opacity: .85; }
         el('div', {}, el('div', {}, x.titre), el('div', { class: 'etat' }, etat)),
         b));
     });
+    return liste;
+  }
+
+  /** L'atelier en cours, en grand. */
+  function carteAtelier(a, ouverts) {
+    const av = avancement(a), pct = Math.round(av.taux * 100);
+    const liste = listeEtapes(a, ouverts);
     const mot = a.appli ? 'les étapes' : 'les activités';
     const nv = a.activites.length;
     const voir = el('button', { class: 'lien' }, liste.hidden ? `Voir ${mot} (${nv})` : `Masquer ${mot}`);
     voir.onclick = () => { liste.hidden = !liste.hidden; voir.textContent = liste.hidden ? `Voir ${mot} (${nv})` : `Masquer ${mot}`; };
-    const node = el('div', { class: 'carte atelier app-' + a.app },
+    return el('div', { class: 'carte atelier app-' + a.app },
       el('div', { class: 'atelier-tete' }, iconeApp(a.app, a.icone),
         el('div', {}, a.appli ? el('div', { class: 'appli' }, a.appli) : null, el('h3', {}, a.nom),
           av.total ? el('div', { class: 'compte' }, `${av.faites}/${av.total} ${av.unite}${av.total > 1 ? 's faites' : ' faite'}`) : null)),
       a.description ? el('p', { class: 'desc' }, a.description) : null,
-      a.total ? el('div', { class: 'barre-prog' }, el('i', { style: `width:${pct}%` })) : null,
       blocEquipe(a),
-      nv ? liste : null,
-      el('div', { class: 'pied' }, nv ? voir : el('span'), bouton));
-    return { statut, node };
+      el('div', { class: 'pied' }, a.total ? el('div', { class: 'barre-prog' }, el('i', { style: `width:${pct}%` })) : null, nv ? voir : null),
+      nv ? liste : null);
+  }
+
+  /**
+   * Un atelier sur une ligne (colonnes sous l'atelier en cours) : logo, titre, avancement et bouton rond. Toute la ligne
+   * ouvre l'atelier ; « 2/5 étapes » déplie ses étapes, s'il en a plusieurs.
+   */
+  function ligneAtelier(a, ouverts, dansSerie) {
+    const appli = a.appli && !dansSerie ? el('span', {}, a.appli) : null;
+    if (statutAtelier(a) === 'bientot') {
+      const jour = a.disponible_le ? dateCourte(new Date(a.disponible_le * 1000).toLocaleDateString('sv')) : '';
+      return el('div', { class: 'carte atelier ligne bientot app-' + a.app, title: jour ? 'S’ouvre le ' + jour : '' }, iconeApp(a.app, a.icone),
+        el('div', {}, el('h3', {}, a.nom), el('div', { class: 'ligne-infos' }, appli,
+          el('span', { class: 'rebours-bientot', 'data-ts': String(a.disponible_le || 0) }, '…'))));
+    }
+    const av = avancement(a), nv = a.activites.length, libelle = libelleAtelier(a), fini = statutAtelier(a) === 'complete';
+    const liste = nv > 1 ? listeEtapes(a, ouverts) : null;
+    const compte = !av.total ? '' : fini && nv === 1 ? 'Terminé' : nv === 1 && !av.commence ? 'À faire'
+      : nv === 1 && av.unite !== 'étape' ? 'En cours' : `${av.faites}/${av.total} ${av.unite}${av.total > 1 ? 's' : ''}`;
+    let infos = compte ? el('span', {}, compte) : null;
+    if (liste) {
+      const voir = el('button', { type: 'button', class: 'lien', title: a.appli ? 'Voir les étapes' : 'Voir les activités', 'aria-expanded': String(!liste.hidden) },
+        compte || `${nv} activités`);
+      voir.onclick = () => { liste.hidden = !liste.hidden; voir.setAttribute('aria-expanded', String(!liste.hidden)); };
+      infos = el('span', {}, voir);
+    }
+    const q = a.equipe, equipe = q ? el('span', { title: q.role ? 'Ton rôle : ' + q.role.texte : '' },
+      '👥 ' + (q.sans_equipe || !q.nom ? 'pas encore d’équipe' : q.nom + (q.role ? ' · ' + q.role.icone + ' ' + q.role.nom : ''))) : null;
+    const fin = nv === 1 && a.activites[0].jusqu_au ? el('span', {}, 'jusqu’au ' + dateMoyenne(a.activites[0].jusqu_au)) : null;
+    const aller = el('button', { type: 'button', class: 'aller' + (av.commence && !fini || enRevision(a) ? '' : ' secondaire'), title: libelle, 'aria-label': libelle + ' : ' + a.nom },
+      enRevision(a) || fini ? '↺' : '→');
+    const ligne = el('div', { class: 'carte atelier ligne ouvrable app-' + a.app }, iconeApp(a.app, a.icone),
+      el('div', {}, el('h3', {}, a.nom), el('div', { class: 'ligne-infos' }, appli, infos, equipe, fin),
+        av.commence && !fini && av.total ? el('div', { class: 'barre-prog' }, el('i', { style: `width:${Math.round(av.taux * 100)}%` })) : null),
+      aller, liste);
+    ligne.onclick = (ev) => { if (ev.target.closest('button') === aller || !ev.target.closest('button, .activites')) ouvrirAtelier(a); };
+    return ligne;
+  }
+
+  /* ---------- Regrouper les ateliers d'une colonne, pour que la page reste courte ---------- */
+  const SERIE_MIN = 3;        // à partir de trois ateliers de la même application, ils sont repliés ensemble
+  const THEMES_MIN = 7;       // une série plus longue est découpée par thème (« Débutant », « Mettre en mouvement »…)
+  const seriesOuvertes = new Map();   // séries que l'élève a ouvertes ou fermées : gardées quand la page se met à jour
+
+  /** Ateliers qui restent visibles hors des séries : commencés (trois au plus), à rendre en premier, prochain à s'ouvrir. */
+  function ateliersVisibles(colonne, liste) {
+    if (colonne === 'bientot') return new Set(liste.slice(0, 1));
+    if (colonne !== 'encours') return new Set();
+    const jour = new Date().toLocaleDateString('sv');
+    const aRendre = liste.filter((a) => a.a_completer && a.a_completer >= jour).sort((u, v) => u.a_completer.localeCompare(v.a_completer));
+    return new Set([...liste.filter((a) => statutAtelier(a) === 'encours').slice(0, 3), ...aRendre.slice(0, 1)]);
+  }
+
+  /** Ateliers rangés par thème : le groupe donné par l'application, sans le niveau s'il est le même partout. */
+  function parTheme(liste) {
+    const NIVEAU = /^(\d\S*|Terminale|Bac\+\d)\s*·\s*/;
+    const groupes = liste.map((a) => { const g = ((a.activites || [])[0] || {}).groupe || ''; return g.includes(a.nom) ? '' : g; });
+    const memeNiveau = new Set(groupes.filter(Boolean).map((g) => (NIVEAU.exec(g) || [])[1])).size < 2;
+    const themes = new Map();
+    liste.forEach((a, i) => {
+      const t = (memeNiveau ? groupes[i].replace(NIVEAU, '') : groupes[i]) || 'Autres ateliers';
+      if (!themes.has(t)) themes.set(t, []);
+      themes.get(t).push(a);
+    });
+    return themes;
+  }
+
+  function depliable(cle, ouvertParDefaut, attrs, resume, ...contenu) {
+    const d = el('details', attrs, resume, ...contenu);
+    d.open = seriesOuvertes.has(cle) ? seriesOuvertes.get(cle) : ouvertParDefaut;
+    resume.addEventListener('click', () => seriesOuvertes.set(cle, !d.open));
+    return d;
+  }
+
+  function serieAteliers(colonne, liste, ouverts) {
+    const a = liste[0], n = liste.length, cle = colonne + '|' + a.app;
+    const commences = colonne === 'encours' ? liste.filter((x) => statutAtelier(x) === 'encours').length : 0;
+    const pile = (l) => el('div', { class: 'pile' }, ...l.map((x) => ligneAtelier(x, ouverts, true)));
+    const mot = a.app === 'parcours' ? 'parcours' : 'ateliers';
+    const texte = n + ' ' + mot + ({ encours: commences ? ` · ${commences} commencé${commences > 1 ? 's' : ''}` : '', complete: ' terminés',
+      bientot: ' à venir', revision: ' à réviser' })[colonne];
+    const themes = n >= THEMES_MIN ? parTheme(liste) : new Map();
+    const contenu = themes.size < 2 ? [pile(liste)] : [...themes].map(([t, l], i) =>
+      depliable(cle + '|' + t, i === 0, { class: 'theme' }, el('summary', {}, t, el('small', {}, String(l.length))), pile(l)));
+    return depliable(cle, false, { class: 'carte serie app-' + a.app },
+      el('summary', {}, iconeApp(a.app, a.icone), el('div', {}, el('h3', {}, a.appli || a.nom), el('div', { class: 'ligne-infos' }, el('span', {}, texte)))),
+      ...contenu);
+  }
+
+  /** Contenu d'une colonne : des lignes, et une série repliée par application qui a beaucoup d'ateliers. */
+  function rangerColonne(colonne, liste, ouverts) {
+    const visibles = liste.length > SERIE_MIN ? ateliersVisibles(colonne, liste) : new Set(liste);
+    const parApp = new Map();
+    liste.forEach((a) => { if (!visibles.has(a)) parApp.set(a.app, [...(parApp.get(a.app) || []), a]); });
+    return [...liste.filter((a) => visibles.has(a)).map((a) => ligneAtelier(a, ouverts)),
+      ...[...parApp.values()].flatMap((l) => (l.length < SERIE_MIN ? l.map((a) => ligneAtelier(a, ouverts)) : [serieAteliers(colonne, l, ouverts)]))];
   }
 
   /** « il y a 5 min », « il y a 2 j » */
@@ -922,8 +1040,9 @@ details.fait .atelier { opacity: .85; }
   }
 
   /**
-   * Mes ateliers : « Mon atelier en cours » en haut (un seul, en grand), puis quatre colonnes : En cours (les autres
-   * ateliers ouverts), Déjà fait, À venir (en gris, avec le compte à rebours) et Révisions (remis en avant par le professeur).
+   * Mes ateliers : « Mon atelier en cours » en haut (un seul, en grand), puis En cours (les autres ateliers ouverts) sur toute
+   * la largeur, puis jusqu'à trois colonnes : Déjà fait, À venir (en gris, avec le compte à rebours) et Révisions (remis en avant par le professeur).
+   * Une colonne vide n'est pas montrée ; dans chacune, les ateliers sont regroupés par application (rangerColonne).
    */
   function afficherAteliers(ateliers) {
     const zone = $('liste-ateliers'), haut = $('bloc-courant');
@@ -937,7 +1056,7 @@ details.fait .atelier { opacity: .85; }
     const courant = atelierCourant(ateliers);
     // l'atelier courant, en grand
     if (courant) {
-      const c = carteAtelier(courant, ouverts).node, x = prochaineActivite(courant);
+      const c = carteAtelier(courant, ouverts), x = prochaineActivite(courant);
       c.classList.add('courant');
       const infos = infosCourant(courant, ateliers);
       const go = el('button', { class: 'courant-go' }, (avancement(courant).commence ? 'Continuer' : 'Commencer') + ' →');
@@ -951,21 +1070,20 @@ details.fait .atelier { opacity: .85; }
     } else haut.hidden = true;
     // les autres, rangés
     const reste = ateliers.filter((a) => a !== courant && !['encours', 'afaire'].includes(statutAtelier(a)) || enRevision(a));
-    // dessous, quatre colonnes côte à côte (deux sous 1000 px, une seule sous 640 px) : En cours (les autres ateliers
-    // ouverts, commencés d'abord), Déjà fait, À venir, Révisions
+    // dessous, En cours (les autres ateliers ouverts, commencés d'abord) sur toute la largeur, puis les colonnes
+    // côte à côte (deux sous 1000 px, une seule sous 640 px) : Déjà fait, À venir, Révisions
     const colonnes = [
       ['encours', 'En cours', '▶', ateliers.filter((a) => a !== courant && !enRevision(a) && ['encours', 'afaire'].includes(statutAtelier(a)))
-        .sort((u, v) => (statutAtelier(u) === 'encours' ? 0 : 1) - (statutAtelier(v) === 'encours' ? 0 : 1) || (v.taux || 0) - (u.taux || 0)),
-        'Pas d’autre atelier ouvert.'],
-      ['complete', 'Déjà fait', '✓', reste.filter((a) => !enRevision(a) && statutAtelier(a) === 'complete'), 'Rien de terminé pour l’instant.'],
+        .sort((u, v) => (statutAtelier(u) === 'encours' ? 0 : 1) - (statutAtelier(v) === 'encours' ? 0 : 1) || (v.taux || 0) - (u.taux || 0))],
+      ['complete', 'Déjà fait', '✓', reste.filter((a) => !enRevision(a) && statutAtelier(a) === 'complete')],
       ['bientot', 'À venir', '⏳', reste.filter((a) => !enRevision(a) && statutAtelier(a) === 'bientot')
-        .sort((u, v) => (u.disponible_le || 0) - (v.disponible_le || 0)), 'Rien de prévu pour l’instant.'],
-      ['revision', 'Révisions', '↺', reste.filter(enRevision), 'Pas de révision demandée.'],
-    ];
-    zone.replaceChildren(el('div', { class: 'colonnes' }, ...colonnes.map(([k, titre, ico, liste, vide]) =>
+        .sort((u, v) => (u.disponible_le || 0) - (v.disponible_le || 0))],
+      ['revision', 'Révisions', '↺', reste.filter(enRevision)],
+    ].filter((c) => c[3].length);
+    zone.replaceChildren(el('div', { class: 'colonnes', style: '--n:' + (colonnes.filter((c) => c[0] !== 'encours').length || 1) }, ...colonnes.map(([k, titre, ico, liste]) =>
       el('section', { class: 'colonne col-' + k, 'aria-label': titre },
         el('h2', { class: 'section' }, el('span', { class: 'col-ico', 'aria-hidden': 'true' }, ico), titre, el('small', { class: 'nb' }, String(liste.length))),
-        liste.length ? el('div', { class: 'pile' }, ...liste.map((a) => carteAtelier(a, ouverts).node)) : el('p', { class: 'col-vide' }, vide)))));
+        el('div', { class: 'pile' }, ...rangerColonne(k, liste, ouverts))))));
     lancerReboursBientot();
   }
 </script>
