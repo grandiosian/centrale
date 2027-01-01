@@ -395,10 +395,12 @@
   }
 
   function majNavigation(delai) {
+    majReinitialiser();
     if (!navigations.length) return;
     clearTimeout(navMinuteur);
     navMinuteur = setTimeout(async function () {
       var nav = null;
+      majReinitialiser();   // activité ouverte ou refermée
       try { nav = await calculerNavigation(); } catch (e) { return; }
       navigations.slice().forEach(function (n) { try { n.rappel(nav); } catch (e) { /* l'application gère */ } });
     }, delai == null ? 300 : delai);
@@ -526,6 +528,7 @@
     }
     if (!reponse.ok || !donnees.ok) throw new Error(donnees.erreur || 'Session expirée : retape ton code.');
     enregistrerSession(donnees);
+    oublierCopieRemise(donnees);
     apresConnexion();
     return donnees;
   }
@@ -797,6 +800,7 @@
    * Options : { immediat: true } pour envoyer sans attendre.
    */
   function sauver(cle, valeur, options) {
+    if (remiseEnCours) return Promise.resolve({ ok: false, remis: true });   // l'atelier vient d'être remis à zéro : la page se recharge
     ecrireSecours(cle, valeur);
     changerEtat('modifie');
     return new Promise(function (resoudre, rejeter) {
@@ -821,6 +825,7 @@
   }
 
   async function envoyer(cle) {
+    if (remiseEnCours === 'faite') return;
     var a = attentes[cle];
     var local = lireSecours(cle);
     if (!a || !local) { if (a) terminer(cle, null); return; }
@@ -876,6 +881,7 @@
 
   /** Envoi de la dernière chance quand l'élève ferme l'onglet. */
   function envoiDeSortie() {
+    if (remiseEnCours) return;
     var s = session();
     if (!s || !s.jeton) return;
     Object.keys(attentes).forEach(function (cle) {
@@ -1002,6 +1008,7 @@
    * Hors ligne, l'envoi est mis en file et repart au retour du réseau.
    */
   function progression(activite, infos) {
+    if (remiseEnCours) return Promise.resolve();
     var envoi = Object.assign({ statut: 'commence' }, infos || {}, { activite: activite });
     var file = lireFile();
     var depuis = (file[activite] && file[activite].t) || Date.now();   // le plus ancien envoi en attente pour cette activité
@@ -1709,6 +1716,7 @@
     '.centrale-vue button.on{background:#F5C400;color:#3a2d00;opacity:1;cursor:default}',
     '.centrale-vue button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}',
     '.centrale-vue svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}',
+    '.centrale-vue button.centrale-remise{padding:0 7px}.centrale-vue button.centrale-remise:hover{color:#b3261e}.centrale-remise[hidden]{display:none!important}',
     '.centrale-vue.court .centrale-vue-txt{display:none}.centrale-vue.court button{padding:0 8px}'
   ].join('\n');
   var ICONES_VUE = {
@@ -1761,7 +1769,7 @@
       var s2 = session();
       if (r.ok && d.ok && s2 && s2.jeton === s.jeton) {
         var v = d.vue === 'enseignant' ? 'enseignant' : 'eleve';
-        if ((s2.vue || 'eleve') !== v || !d.essai !== !s2.essai) { s2.vue = v; s2.essai = !!d.essai; enregistrerSession(s2); prevenirVue(); }
+        if ((s2.vue || 'eleve') !== v || !d.essai !== !s2.essai || !d.test !== !s2.test) { s2.vue = v; s2.essai = !!d.essai; s2.test = !!d.test; enregistrerSession(s2); prevenirVue(); }
       }
     } catch (e) { /* hors ligne : on garde la vue connue */ }
     return vue();
@@ -1794,8 +1802,11 @@
       g.appendChild(b);
       return b;
     });
+    var remise = boutonReinitialiser();
+    g.appendChild(remise.bouton);
     function maj() {
       g.hidden = !essai();
+      remise.maj();
       var v = vue();
       boutons.forEach(function (b) { var on = b.dataset.vue === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     }
@@ -1805,6 +1816,150 @@
     maj();
     if (essai()) actualiserVue();
     return { bouton: g, maj: maj };
+  }
+
+  /* ---------- Essai de l'enseignant : remettre l'atelier ouvert à zéro pour son élève test ----------
+   * Bouton ↺, posé par boutonVue() à côté de l'interrupteur ; une application qui dessine le sien appelle
+   * boutonReinitialiser({ classe, atelier() }) → { bouton, maj }. Caché hors essai, avec un vrai élève, et sans atelier ouvert.
+   * Le serveur (api/essai.php) n'efface que cet atelier, pour un élève des classes de test ; l'application est rechargée au même
+   * endroit et reprend tout le reste du serveur : sa copie dans le navigateur est rendue « à un autre élève » (LIENS_COPIE),
+   * ce que chaque application sait déjà oublier. Un autre navigateur fait de même à sa prochaine ouverture (session.remise).
+   */
+  var remiseEnCours = false;   // false | 'envoi' (plus rien de nouveau) | 'faite' (plus aucun envoi)
+  var boutonsRemise = [];
+  var PREFIXE_REMISE = 'centrale-remise:';
+  var LIENS_COPIE = { technostudio: 'ts-centrale-eleve', netsim: 'netsim-centrale-eleve', etabli3d: 'etabli3d.centrale-eleve' };
+
+  function activiteOuverte() {
+    var choix = navigations[0] && navigations[0].options.activite;
+    if (typeof choix === 'function') { try { return choix() || ''; } catch (e) { return ''; } }
+    return (contexteCarte() || {}).activite || '';
+  }
+
+  function majReinitialiser() {
+    boutonsRemise.forEach(function (f) { f(); });
+  }
+
+  /** L'atelier a été remis à zéro depuis la dernière ouverture ici : la copie de ce navigateur est oubliée. */
+  function oublierCopieRemise(s) {
+    if (!s || !s.remise) return;
+    var cle = PREFIXE_REMISE + [s.classe, s.eleve, config.app].join(':');
+    try {
+      if (localStorage.getItem(cle) === String(s.remise)) return;
+      var debut = PREFIXE_SECOURS + [s.classe, s.eleve, config.app].join(':') + ':';
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf(debut) === 0) localStorage.removeItem(k); });
+      localStorage.removeItem(cleFile());
+      var lien = LIENS_COPIE[config.app] || LIENS_COPIE[String(config.app).split('-')[0]];
+      if (lien && localStorage.getItem(lien) === s.classe + '/' + s.eleve) localStorage.setItem(lien, '(remis)');
+      localStorage.setItem(cle, String(s.remise));
+    } catch (e) { /* stockage bloqué : rien n'y est gardé */ }
+  }
+
+  function demanderRemise(atelier, activite, verifier) {
+    return requeteJSON('essai.php', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reinitialiser: true, app: config.app, atelier: atelier, activite: activite, verifier: !!verifier }) });
+  }
+
+  /** Attend la fin des envois déjà partis (5 s au plus) : arrivés après l'effacement, ils le déferaient. */
+  async function finirEnvois() {
+    toutEnvoyer();
+    await viderFileProgression();
+    for (var i = 0; i < 50 && sauvegardesEnCours(); i++) await new Promise(function (ok) { setTimeout(ok, 100); });
+  }
+
+  async function reinitialiserAtelier(atelier, activite) {
+    remiseEnCours = 'envoi';
+    try {
+      await finirEnvois();
+      remiseEnCours = 'faite';
+      await demanderRemise(atelier, activite);
+    } catch (e) { remiseEnCours = false; throw e; }
+    var c = contexteAtelier(), k = contexteCarte();
+    // même page, même activité ; la session est relue (session.php), ce qui fait oublier la copie du navigateur
+    location.href = lien(location.href, { activite: activite || atelier || undefined, parcours: c && c.parcours, etape: c && c.etape, atelier: k && k.atelier });
+    location.reload();
+  }
+
+  function boutonReinitialiser(options) {
+    options = options || {};
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'centrale-remise' + (options.classe ? ' ' + options.classe : '');
+    b.title = 'Remettre cet atelier à zéro pour l’élève test';
+    b.setAttribute('aria-label', b.title);
+    b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.6 10A8 8 0 1 1 4 14"/></svg>';
+    var atelierOuvert = function () {
+      var a = typeof options.atelier === 'function' ? options.atelier() : (contexteCarte() || {}).atelier;
+      return a || '';
+    };
+    b.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      menuRemise(b, atelierOuvert(), activiteOuverte());
+    });
+    function maj() {
+      var s = session();
+      b.hidden = !(s && s.essai && s.test && config.app !== '*' && (activiteOuverte() || (typeof options.atelier === 'function' && options.atelier())));
+    }
+    boutonsRemise.push(maj);
+    maj();
+    return { bouton: b, maj: maj };
+  }
+
+  /** Confirmation sous le bouton : l'atelier et l'élève test concernés, puis « Remettre à zéro ». */
+  function menuRemise(ancre, atelier, activite) {
+    if (menuOuvert) { var meme = menuOuvert.ancre === ancre; fermerMenuEleve(); if (meme) return; }
+    var s = session();
+    if (!s || !s.essai || !s.test) return;
+    ajouterStyle();
+    if (!document.getElementById('centrale-style-menu')) {
+      var st = document.createElement('style'); st.id = 'centrale-style-menu'; st.textContent = STYLE_MENU; document.head.appendChild(st);
+    }
+    var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    var m = el('div', 'centrale-menu-eleve');
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-label', 'Remettre l’atelier à zéro');
+    m.appendChild(el('p', 'cme-titre', 'Remettre à zéro'));
+    var texte = el('p', '', 'Recherche de l’atelier…');
+    texte.style.margin = '0 0 4px';
+    m.appendChild(texte);
+    m.appendChild(el('p', 'cme-classe', 'Élève test ' + s.classe + ' · ' + s.eleve + '. Ses autres ateliers ne changent pas.'));
+    var act = el('div', 'cme-actions');
+    var oui = el('button', 'cme-sortir', 'Remettre à zéro'), non = el('button', '', 'Annuler');
+    oui.type = non.type = 'button';
+    oui.disabled = true;
+    act.appendChild(oui);
+    act.appendChild(non);
+    m.appendChild(act);
+    document.body.appendChild(m);
+    var rate = function (err) { texte.textContent = 'Impossible : ' + ((err && err.message) || 'erreur'); };
+    demanderRemise(atelier, activite, true).then(function (d) {
+      atelier = d.atelier.id;
+      texte.textContent = 'Effacer tout le travail fait dans « ' + d.atelier.titre + ' » ?';
+      oui.disabled = false;
+      oui.focus();
+    }).catch(rate);
+    oui.onclick = function () {
+      oui.disabled = true;
+      texte.textContent = 'Remise à zéro…';
+      reinitialiserAtelier(atelier, activite).catch(function (e) { rate(e); oui.disabled = false; });
+    };
+    non.onclick = function () { fermerMenuEleve(); ancre.focus(); };
+
+    var placer = function () {
+      var r = ancre.getBoundingClientRect();
+      m.style.left = Math.max(10, Math.min(r.left, global.innerWidth - m.offsetWidth - 10)) + 'px';
+      m.style.top = (r.bottom + 6) + 'px';
+    };
+    placer();
+    var dehors = function (ev) {
+      var chemin = ev.composedPath ? ev.composedPath() : [ev.target];
+      if (chemin.indexOf(m) < 0 && chemin.indexOf(ancre) < 0) fermerMenuEleve();
+    };
+    var echap = function (ev) { if (ev.key === 'Escape') { fermerMenuEleve(); ancre.focus(); } };
+    document.addEventListener('pointerdown', dehors, true);
+    document.addEventListener('keydown', echap, true);
+    global.addEventListener('resize', placer);
+    menuOuvert = { el: m, ancre: ancre, dehors: dehors, echap: echap, placer: placer };
   }
 
   /* ---------- Événements du navigateur ---------- */
@@ -1886,6 +2041,7 @@
     actualiserVue: actualiserVue,
     surChangementVue: surChangementVue,
     boutonVue: boutonVue,
+    boutonReinitialiser: boutonReinitialiser,
   };
   global.Centrale = Centrale;
 })(window);

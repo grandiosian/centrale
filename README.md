@@ -262,6 +262,7 @@ Onglets **Ateliers** et **Parcours**, carte « Tester à la place d'un élève �
   - **Tester ↗** sur une ligne de parcours : son portail, avec le parcours. Si le parcours n'est pas proposé à sa classe, la Centrale le dit.
 - L'élève choisi est gardé d'une page à l'autre. Tous les élèves sont proposés : les classes de test et simulées d'abord, puis les vraies classes (marquées « vrais élèves : leur travail est modifié » : ce que l'enseignant fait à leur place s'enregistre dans leur dossier). Ces essais ne comptent pas dans les connexions de l'élève.
 - La session ouverte ainsi est marquée **essai** (`sessions.essai = 1`, renvoyé par `api/session.php`). Les applications y affichent, juste après l'atelier au centre de la barre du haut, l'interrupteur **Élève | Enseignant** : vue de l'élève (règles de l'atelier, fenêtres et fonctions de l'élève) ou vue enseignant (tous les modes), sans quitter la session de l'élève. TechnoStudio le fait depuis la v3.13.0 ; une session d'élève normale n'a jamais cet interrupteur.
+- **↺ Remettre l'atelier ouvert à zéro** (`lib/remise_atelier.php`, `Centrale.boutonReinitialiser()`) : dans l'application, à côté de l'interrupteur **Élève | Enseignant**, quand l'élève est d'une classe de test (bouton absent, et refus du serveur, pour un vrai élève ou une classe simulée). Après confirmation, efface son avancement, ses constats de compétences et son travail dans cet atelier seulement, ainsi que la validation et les fichiers des étapes de ses parcours individuels qui ouvrent cet atelier ; la page se recharge au même endroit. Les autres ateliers, les notes du professeur et les dossiers d'équipe restent.
 - **Remettre les élèves test à zéro** : efface leur travail, leur avancement, leurs dossiers de projet et les étapes validées, pour rejouer un parcours depuis le début. Les classes simulées ne sont pas touchées.
 
 ### Classes simulées : voir le suivi comme avec une vraie classe
@@ -724,6 +725,7 @@ Toutes les requêtes, sauf `login.php`, `catalogue.php`, `atelier-fichier.php` e
 | `POST login.php` `{code, app}` | → `{classe, eleve, jeton, expire, espace, depot, equipe: {numero, nom} \| null}` |
 | `POST deconnexion.php` | Invalide le jeton |
 | `GET essai.php` / `POST essai.php` `{eleve}` | Session d'essai de l'enseignant seulement : classes et élèves (classe, numéro, identifiant ; classes de test d'abord) / nouvelle session d'essai pour cet élève, même vue → `{jeton, expire}` |
+| `POST essai.php` `{reinitialiser: true, app, atelier?, activite?, verifier?}` | Session d'essai d'un élève **de test** seulement (403 sinon) : remet à zéro l'atelier ouvert, et lui seul → `{atelier: {id, titre}}` ; `verifier` : dit seulement lequel |
 | `GET donnees.php?app=&cle=` | → `{existe, valeur, maj}` |
 | `GET donnees.php?app=` | → `{cles: [{cle, taille, maj}]}` |
 | `POST donnees.php` `{app, cle, valeur, base?, age?}` | Enregistre (2 Mo max par clé). 409 si `base` est plus ancien que le serveur ; 410 `{remis: true}` si la version (`age` en ms) date d'avant une remise à zéro de l'élève |

@@ -4,7 +4,8 @@
  * Vérifie un jeton et renvoie les infos de l'élève, comme login.php mais sans nouveau code.
  * Sert à passer d'une application à l'autre (portail, parcours) sans retaper son code.
  * essai / vue : session ouverte par l'enseignant (« Tester à la place d'un élève ») et vue choisie avec l'interrupteur
- * Élève | Enseignant des applications. POST { vue: 'eleve'|'enseignant' } la change (session d'essai seulement).
+ * Élève | Enseignant des applications ; test : essai avec un élève des classes de test ; remise : numéro de la dernière
+ * remise à zéro d'un atelier de cette application (api/essai.php). POST { vue: 'eleve'|'enseignant' } la change (session d'essai seulement).
  */
 declare(strict_types=1);
 
@@ -45,6 +46,8 @@ envoyer_json(200, [
     'expire' => $expire,
     'essai'  => $essai,
     'vue'    => $vue,
+    'test'   => $essai && est_classe_acces_libre((string) $eleve['classe']),   // élève test : l'atelier ouvert peut être remis à zéro (↺)
+    'remise' => numero_remise_atelier((int) $eleve['id'], $app),              // change à chaque remise : le module oublie la copie du navigateur
     'espace' => ['utilise' => usage_eleve($eleve['id']), 'quota' => quota_eleve_octets()],
     'depot'  => $depot ? ['url' => $depot['url'], 'mot_de_passe' => $depot['mdp'] !== '' ? $depot['mdp'] : null] : null,
 ]);
