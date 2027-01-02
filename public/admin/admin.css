@@ -3182,22 +3182,31 @@ td.vient-de-changer { animation: vient-de-changer 6s ease-out; }
 button.frise-outil { flex: none; padding: 3px 10px; font-size: .8rem; background: transparent; color: var(--accent); border-color: var(--bord); }
 button.frise-outil:hover, button.frise-outil[aria-pressed="true"] { border-color: var(--accent); }
 .frise-tete > button:first-of-type { margin-left: auto; }
-.frise-corps { max-height: 31dvh; overflow: auto; scrollbar-width: thin; }
+.frise-corps { max-height: 36dvh; overflow: auto; scrollbar-width: thin; }
 .frise-grille { position: relative; }
 /* vacances et repère du jour : sur toute la hauteur, derrière et devant les ateliers */
 .frise-fond { position: absolute; top: 20px; bottom: 0; left: var(--frise-nom); right: 0; pointer-events: none; }
 .frise-vacances { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--doux) 14%, transparent); }
 .frise-trait { position: absolute; z-index: 3; top: 8px; bottom: 0; width: 2px; margin-left: -1px; background: var(--ici); }
-.frise-echelle { padding-left: var(--frise-nom); }
+.frise-echelle { position: sticky; top: 0; z-index: 5; padding-left: var(--frise-nom); background: var(--surface); }
+.frise-filtre { display: flex; gap: 2px; padding: 2px; border-radius: 16px; background: var(--code-fond); }
+.frise-filtre button { padding: 3px 12px; border: 0; border-radius: 14px; background: transparent; color: var(--doux); font-size: .8rem; white-space: nowrap; }
+.frise-filtre button[aria-pressed="true"] { background: var(--accent); color: var(--accent-texte); }
+.frise-etab[hidden], .frise-resume > [hidden] { display: none; }
+.frise-etab h3 { position: relative; width: max-content; margin: 0; padding: 3px 8px 0 4px; font-size: .74rem; font-weight: 700; color: var(--doux); }
+.frise-etab h3::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--etab); }
+.frise-ligne.sans-calendrier p { position: relative; margin: 0; padding: 4px 10px; border: 1.5px dashed var(--bord); border-radius: 7px; background: var(--surface); font-size: .8rem; color: var(--doux); }
+.frise-classes a { text-decoration: none; }
+.frise-suite { position: absolute; top: 50%; transform: translateY(-50%); margin-left: 12px; padding: 4px 10px; border: 1.5px dashed var(--bord); border-radius: 7px; background: var(--surface); font-size: .78rem; text-decoration: none; white-space: nowrap; }
 .frise-echelle .frise-piste { height: 41px; }
 .frise-echelle span { position: absolute; top: 0; height: 20px; box-sizing: border-box; padding-left: 6px; border-left: 1px solid var(--bord); color: var(--doux); font-size: .76rem; line-height: 20px; overflow: hidden; }
 .frise-ici { position: absolute; z-index: 3; top: 21px; transform: translateX(-50%); padding: 0 9px; border-radius: 9px; background: var(--ici); color: #fff; font-size: .74rem; line-height: 18px; white-space: nowrap; }
 .frise-ici.a-gauche { transform: translateX(-100%); } .frise-ici.a-droite { transform: none; }
-.frise-ligne { display: flex; align-items: center; padding: 4px 0; }
+.frise-ligne { display: flex; align-items: center; padding: 3px 0; }
 .frise-classes { flex: 0 0 var(--frise-nom); box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 7px 9px; padding: 4px 10px 4px 4px; }
 .frise-classes .pastille-classe { font-size: .78rem; }
 .frise-classes small { margin-left: 8px; color: var(--doux); font-size: .7rem; }
-.frise-piste { position: relative; flex: 1 1 auto; min-width: 0; height: 46px; }
+.frise-piste { position: relative; flex: 1 1 auto; min-width: 0; height: 44px; }
 button.frise-bloc { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 7px; overflow: hidden; border-radius: 7px;
     text-align: left; font-size: .76rem; font-weight: 500; line-height: 1.18; color: var(--texte); background: var(--surface); border: 2px solid color-mix(in srgb, var(--niv) 75%, var(--doux)); box-shadow: inset 0 0 0 1px var(--surface); background-clip: padding-box; }
 .frise-bloc span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
@@ -3208,8 +3217,6 @@ button.frise-bloc.en_cours { z-index: 1; color: #13294b; background: var(--niv);
 button.frise-bloc.non-fait { display: none; }
 .avec-non-faits button.frise-bloc.non-fait { display: flex; background: var(--surface); border: 1.5px dashed var(--doux); text-decoration: line-through; }
 button.frise-bloc:hover, button.frise-bloc:focus-visible { z-index: 2; outline: 2px solid var(--accent); outline-offset: 0; }
-.frise-sans { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 6px; padding-left: 4px; font-size: .8rem; color: var(--doux); }
-.frise-sans a { text-decoration: none; }
 .frise-fiche { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--bord); border-radius: 14px; background: var(--surface); color: var(--texte); box-shadow: 0 12px 36px rgba(0, 0, 0, .3); }
 .frise-fiche::backdrop { background: rgba(0, 0, 0, .3); }
 .frise-fiche h3 { margin: 0 32px 10px 0; font-size: 1.1rem; }
@@ -3221,5 +3228,5 @@ button.frise-fermer { position: absolute; top: 10px; right: 10px; padding: 2px 9
 .frise-choix button { padding: 5px 12px; font-size: .88rem; background: transparent; color: var(--accent); border-color: var(--bord); }
 .frise-choix button[aria-pressed="true"] { background: var(--accent); color: var(--accent-texte); border-color: var(--accent); }
 @media (max-width: 1000px) { .frise { --frise-nom: 88px; } .frise-legende { display: none; } }
-@media (max-width: 720px) { .frise-tete { gap: 8px; } .frise-corps { max-height: none; } .frise-grille { min-width: 860px; } .frise-classes { position: sticky; left: 0; z-index: 4; background: var(--surface); } }
+@media (max-width: 720px) { .frise-tete { gap: 8px; flex-wrap: wrap; } .frise-corps { max-height: none; } .frise-grille { min-width: 860px; } .frise-classes { position: sticky; left: 0; z-index: 4; background: var(--surface); } }
 @media print { .frise { display: none; } }
