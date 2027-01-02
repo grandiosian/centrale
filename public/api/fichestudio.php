@@ -20,6 +20,8 @@
  * GET  ?document=<nom>           → le document (JSON FicheStudio, images intégrées)
  * GET  ?calendriers              → { ok, calendriers: { "c5": [{ app, atelier, titre, seances, ouvre_le, jusqu_au, doc, contenus }] } }
  *      calendrier des ateliers de chaque classe, dans l'ordre (page Calendrier) ; « Mes ateliers » de FicheStudio le suit
+ * GET  ?annee                    → { ok, aujourdhui, fin, seances: { "c5": ["2026-09-03", …] }, vacances: { "c5": [{ libelle, debut, fin }] } }
+ *      jours de cours de chaque classe sur l'année scolaire (emploi du temps) et vacances (fin : jour de reprise) ; lecture seule
  * POST ?document=<nom>           (corps : le document en JSON) → l'enregistre ; ?document=<nom>&supprimer → le retire
  *      &nouveau : 409 si ce document existe déjà (envoi groupé de « Mes ateliers » : rien n'est jamais remplacé)
  *      &garder&lu=<maj>-<taille> : mise à jour groupée ; la version remplacée est gardée (une par document), 409 si le document a
@@ -383,6 +385,22 @@ if (isset($_GET['calendriers'])) {
         }
     }
     envoyer_json(200, ['ok' => true, 'calendriers' => (object) $calendriers]);
+}
+
+if (isset($_GET['annee'])) {   // « Mes ateliers », vue de l'année : dates prévues des ateliers pas encore au calendrier
+    require_once __DIR__ . '/../../lib/frise_annee.php';   // seances_annee_etablissement()
+    $aujourdhui = aujourd_hui();
+    [$a1, $a2] = explode('-', annee_scolaire($aujourdhui));
+    $fin = max("$a2-07-07", $aujourdhui);   // comme la frise de l'accueil
+    $seances = $vacances = [];
+    foreach ($pdo->query('SELECT * FROM etablissements')->fetchAll() as $etab) {
+        foreach (seances_annee_etablissement($etab, "$a1-08-01", $fin) as $cid => $dates) {
+            $seances['c' . $cid] = $dates;
+            $vacances['c' . $cid] = array_map(fn($v) => ['libelle' => (string) $v['libelle'], 'debut' => $v['debut'], 'fin' => $v['fin']],
+                array_values(array_filter(vacances_de((int) $etab['id']), fn($v) => $v['fin'] > "$a1-08-31" && $v['debut'] < $fin)));
+        }
+    }
+    envoyer_json(200, ['ok' => true, 'aujourdhui' => $aujourdhui, 'fin' => $fin, 'seances' => (object) $seances, 'vacances' => (object) $vacances]);
 }
 
 // --- Classes, groupes (demi-groupes) et établissement ---
