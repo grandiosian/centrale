@@ -3,7 +3,7 @@
  * FicheStudio (outil réservé à l'enseignant, servi par /admin/appli.php/fichestudio/) : classes et avancement
  * de la correction projetée en classe.
  *
- * GET  → { ok, classes: [{ id: "c5", nom, court, niveau, etablissement, groupes: [{ id: "c5g2", nom }] }],
+ * GET  → { ok, simulation (accueil sur « Simulées »), classes: [{ id: "c5", nom, court, niveau, etablissement, groupes: [{ id: "c5g2", nom }] }],
  *          cours: { cible, libelle, debut, fin, maintenant } | null,      (cours en cours, sinon le prochain du jour)
  *          avancement: { "<cible>": { "<document>": {…} } } }
  * GET  ?ateliers                 → { ok, cours: { cible, intitule, debut, fin, moment: encours|fini|prochain } | null,
@@ -449,4 +449,4 @@ foreach ($pdo->query('SELECT cible, doc, valeur FROM fichestudio_avancement') as
     }
 }
 
-envoyer_json(200, ['ok' => true, 'classes' => $classes, 'cours' => $cours, 'avancement' => (object) $avancement]);
+envoyer_json(200, ['ok' => true, 'classes' => $classes, 'cours' => $cours, 'avancement' => (object) $avancement, 'simulation' => $simu]);
