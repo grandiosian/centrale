@@ -16,6 +16,7 @@ require __DIR__ . '/../../lib/admin_fichiers.php';
 require __DIR__ . '/../../lib/admin_groupes.php';
 require __DIR__ . '/../../lib/admin_projets.php';
 require __DIR__ . '/../../lib/admin_accueil.php';
+require __DIR__ . '/../../lib/frise_annee.php';         // frise de l'année des ateliers (bas de l'accueil)
 require __DIR__ . '/../../lib/admin_passerelles.php';
 require __DIR__ . '/../../lib/admin_bibliotheque.php';
 require __DIR__ . '/../../lib/admin_import.php';

@@ -1190,6 +1190,9 @@ function page_tableau_de_bord(): void
                     <div class="dash-panneau-corps" id="dash-corps"></div>
                 </div>
             </div>
+            <?php section_frise_annee(array_values(array_filter(
+                $pdo->query("SELECT c.*, COALESCE(e.nom, '') AS college FROM classes c LEFT JOIN etablissements e ON e.id = c.etablissement_id ORDER BY c.nom")->fetchAll(),
+                fn($c) => $garder((string) $c['nom'], (string) $c['college']))), $aujourdhui); ?>
         </div>
 
         <div id="dash-stock" hidden>

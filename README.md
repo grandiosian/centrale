@@ -484,6 +484,7 @@ Onglet **Emploi du temps** : une grille par semaine, par établissement, avec l'
   - le **rétablir** comme prévu.
 - **Cours ponctuel** : un rattrapage ou une séance en plus.
 - L'**Accueil** affiche le calendrier de la semaine et les prochains cours, avec un accès direct au plan de classe.
+- En bas de l'accueil, la **frise de l'année** : une ligne par classe, ses ateliers du **Calendrier** de septembre à juillet (passés en gris, **en cours** en couleur pleine, à venir en clair), les vacances hachurées dessous et le trait **« On est là »** à la date du jour. Survol d'un atelier : dates et nombre de séances ; clic : le calendrier de la classe. Un atelier s'étend jusqu'à l'ouverture du suivant. Les classes sans atelier daté sont citées dessous. **Réduire** ne garde qu'une ligne avec l'atelier en cours de chaque classe (retenu sur cet ordinateur). Une classe simulée qui suit son niveau montre le calendrier de la vraie classe suivie (« comme 5A »).
 
 ### Plans de classe
 

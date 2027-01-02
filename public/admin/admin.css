@@ -3176,3 +3176,41 @@ td.vient-de-changer { animation: vient-de-changer 6s ease-out; }
 @media (prefers-reduced-motion: reduce) { td.vient-de-changer { animation: none; } }
 @media print { .direct-carte, .direct-point { display: none; } }
 #table-suivi .jauge.pleine i { background: #2f9e44; }   /* ici, 100 % = tout terminé : vert (le rouge est pour l'espace disque plein) */
+
+/* Accueil : frise de l'année des ateliers, sous le plan de classe (lib/frise_annee.php) */
+.dashboard { flex-direction: column; }
+.dash-vue { min-height: 0; }
+.frise { --frise-nom: 88px; --ici: #d6336c; flex: none; margin: 0; padding: 6px 12px 8px; background: var(--surface); border-top: 1px solid var(--bord); }
+.frise-tete { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.frise-tete h2 { flex: none; margin: 0; font-size: .95rem; }
+.frise-tete h2 span { font-weight: 500; color: var(--doux); }
+.frise-resume { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px 16px; padding: 4px; overflow-x: auto; scrollbar-width: none; font-size: .82rem; white-space: nowrap; visibility: hidden; }
+.frise.reduite .frise-resume { visibility: visible; }
+.frise-resume .pastille-classe { margin-right: 5px; }
+.frise.reduite .frise-corps { display: none; }
+button.frise-plier { flex: none; padding: 3px 10px; font-size: .8rem; background: transparent; color: var(--accent); border-color: var(--bord); }
+button.frise-plier:hover { border-color: var(--accent); }
+.frise-corps { max-height: 29dvh; padding-left: 4px; overflow: auto; scrollbar-width: thin; }
+.frise-mois { position: sticky; top: 0; z-index: 4; padding-left: var(--frise-nom); background: var(--surface); }
+.frise-mois .frise-piste { height: 22px; }
+.frise-mois span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding-left: 5px; border-left: 1px solid var(--bord); color: var(--doux); font-size: .74rem; line-height: 22px; overflow: hidden; }
+.frise-ligne { display: flex; align-items: center; }
+.frise-ligne + .frise-ligne { border-top: 1px solid color-mix(in srgb, var(--bord) 60%, transparent); }
+.frise-classe { flex: 0 0 var(--frise-nom); text-decoration: none; }
+.frise-classe .pastille-classe { font-size: .78rem; }
+.frise-classe small { display: block; margin-top: 3px; white-space: nowrap; color: var(--doux); font-size: .64rem; line-height: 1; }
+.frise-piste { position: relative; flex: 1 1 auto; min-width: 0; height: 37px; }
+.frise-vacances { position: absolute; z-index: 1; bottom: 0; height: 6px; background: repeating-linear-gradient(135deg, var(--doux) 0 2px, var(--surface) 2px 5px); }   /* sous les ateliers, sans gêner la lecture */
+.frise-bloc { position: absolute; top: 2px; bottom: 7px; box-sizing: border-box; display: flex; align-items: center; padding: 0 5px; overflow: hidden; border-radius: 5px; text-decoration: none;
+    color: var(--texte); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.frise-bloc span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .7rem; line-height: 1.15; overflow-wrap: anywhere; }
+.frise-bloc.passe { color: var(--doux); background: color-mix(in srgb, var(--doux) 12%, transparent); border-color: transparent; }
+.frise-bloc.en_cours { color: var(--accent-texte); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.frise-bloc:hover, .frise-bloc:focus-visible { z-index: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+.frise-trait { position: absolute; z-index: 2; top: -1px; bottom: 0; width: 2px; margin-left: -1px; background: var(--ici); pointer-events: none; }
+.frise-ici { position: absolute; z-index: 1; top: 2px; transform: translateX(-50%); padding: 0 8px; border-radius: 9px; background: var(--ici); color: #fff; font-size: .72rem; line-height: 18px; white-space: nowrap; }
+.frise-ici.a-gauche { transform: translateX(-100%); } .frise-ici.a-droite { transform: none; }
+.frise-sans { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 4px; font-size: .8rem; color: var(--doux); }
+.frise-sans a { text-decoration: none; }
+@media (max-width: 720px) { .frise-corps { max-height: none; } .frise-grille { min-width: 860px; } .frise-classe { position: sticky; left: 0; z-index: 3; background: var(--surface); } }
+@media print { .frise { display: none; } }
