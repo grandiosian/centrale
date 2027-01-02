@@ -1,7 +1,7 @@
 {
  "format": 2,
  "id": "radar-recul-robot-mbot",
- "version": 4,
+ "version": 5,
  "title": "Radar de recul robot mBot",
  "level": "college",
  "niveau": "4e",
@@ -104,6 +104,21 @@
      "label": "Trouver l’erreur dans l’ordre des tests ; relier une panne à une fonction",
      "ref": [
       "SFC21.4.1"
+     ]
+    }
+   ]
+  },
+  {
+   "code": "T1C2",
+   "color": "#30B34A",
+   "label": "Décrire les interactions entre un objet ou un système technique, son environnement et les utilisateurs",
+   "co": "Le radar et son utilisateur : pourquoi il est utile, comment le conducteur est prévenu.",
+   "sub": [
+    {
+     "code": "T1C21",
+     "label": "Décrire l’expérience de l’utilisateur (ressenti et facilité d’usage) d’un OST en partant du langage naturel (texte, croquis) pour aboutir aux schémas, graphiques, algorithmes",
+     "ref": [
+      "OST21.4.1"
      ]
     }
    ]
@@ -7281,8 +7296,7 @@
      "num": "7",
      "bareme": 0.5,
      "comp": [
-      "T2C13",
-      "T1C31"
+      "T2C13"
      ],
      "shuffle": false,
      "question": "Le robot **Maqueen** peut aussi faire un radar de recul. Coche la bonne réponse.\n\n**a) Quelle pièce mesure la distance ?**",
@@ -7307,8 +7321,7 @@
      "num": "",
      "bareme": 0.5,
      "comp": [
-      "T2C13",
-      "T1C31"
+      "T2C13"
      ],
      "shuffle": false,
      "question": "**b) Quelle carte suit le programme ?**",
