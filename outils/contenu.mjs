@@ -169,7 +169,7 @@ export function controlerFiche(doc) {
   // Un titre « Ressource 4 » ou « Ressources 1 à 3 » dans une feuille R (ou annexe) déclare la ressource
   const ressources = new Set(pages.filter((p) => genre(p)[0] === "R").flatMap((p) => [...p.eleve.flatMap(ressourcesCitees), ...(code(p)[3] ? [Number(code(p)[3])] : [])]));
   const noms = new Set();
-  const totaux = new Map();
+  const evaluations = [];
   for (const p of pages) {
     const g = genre(p), tout = p.eleve.join("\n");
     if (noms.has(p.nom)) dire("erreur", p.nom, "Deux feuilles portent ce nom : l'avancement de la correction les confondra.");
@@ -184,18 +184,22 @@ export function controlerFiche(doc) {
     if (BROUILLON.test(tout)) dire("attention", p.nom, "Un texte provisoire est resté.");
     const absentes = ressources.size ? ressourcesCitees(tout).filter((n) => !ressources.has(n)) : [];
     if (absentes.length) dire("attention", p.nom, `Renvoie à la ressource ${absentes.join(", ")}, introuvable dans l'atelier.`);
-    if (g[0] === "E") {
-      const points = p.eleve.flatMap((t) => [...t.matchAll(/(?<![\d/])\/\s?(\d+(?:[.,]\d+)?)(?![\d/])/g)].map((m) => nombre(m[1])));
-      const t = totaux.get(g) ?? { points: [], feuilles: [] };
-      t.points.push(...points); t.feuilles.push(p.nom); totaux.set(g, t);
+    if (g[0] === "E") {   // « /2 » seul : une question ; « …… / 20 » : la note, qui ouvre une nouvelle évaluation ; « Partie A /7 » : un sous-total
+      const lignes = p.eleve.flatMap((t) => t.split("\n")).map((t) => t.trim());
+      const points = lignes.flatMap((t) => /^\/\s?(\d+(?:[.,]\d+)?)$/.exec(t)?.[1] ?? []).map(nombre);
+      const notes = lignes.flatMap((t) => /(?:…|\.{2,}|_{2,})\s*\/\s?(\d+)(?!\d)/.exec(t)?.[1] ?? []).map(nombre);
+      let t = evaluations.at(-1);
+      if (!t || t.g !== g || notes.length) evaluations.push(t = { g, feuilles: [], points: [], notes });
+      t.points.push(...points); t.feuilles.push(p.nom);
     }
   }
-  for (const [, t] of totaux) {
-    const sujet = t.feuilles.join(" + "), note = Math.max(0, ...t.points.filter((x) => x === 10 || x >= 20));
-    const questions = t.points.filter((x) => x !== note), somme = questions.reduce((a, b) => a + b, 0);
-    if (!questions.length) dire("attention", sujet, "Pas de barème trouvé (« /2 » à côté des questions).");
-    else if (!note) dire("info", sujet, `Barème : ${fr(somme)} points, sans note totale écrite (« /20 »).`);
-    else if (Math.abs(somme - note) > 1e-6) dire("attention", sujet, `Les points des questions font ${fr(somme)}, la note est sur ${fr(note)} (comptez à part un bonus).`);
+  for (const t of evaluations) {
+    const haut = Math.max(0, ...t.points), autres = t.points.reduce((x, y) => x + y, 0) - haut;
+    if (!t.notes.length && haut >= 10 && Math.abs(autres - haut) < 1e-6) { t.notes = [haut]; t.points.splice(t.points.indexOf(haut), 1); }   // note écrite « /20 » sans pointillés
+    const sujet = t.feuilles.join(" + "), somme = t.points.reduce((a, b) => a + b, 0), egal = (n) => Math.abs(n - somme) < 1e-6;
+    if (!t.points.length) dire("attention", sujet, "Pas de points trouvés à côté des questions (« /2 »).");
+    else if (!t.notes.length) dire("info", sujet, `Barème : ${fr(somme)} points, sans note écrite en haut (« …… / 20 »).`);
+    else if (!egal(Math.max(...t.notes)) && !egal(t.notes.reduce((a, b) => a + b, 0))) dire("attention", sujet, `Les points des questions font ${fr(somme)}, la note est sur ${t.notes.map(fr).join(" + ")}.`);
     else dire("info", sujet, `Barème : ${fr(somme)} points.`);
   }
   return res;
