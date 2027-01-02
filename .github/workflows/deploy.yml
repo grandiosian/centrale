@@ -102,9 +102,16 @@ jobs:
           COMPTE: ${{ secrets.ALWAYSDATA_COMPTE }}
           DOSSIER: ${{ vars.DOSSIER_DISTANT || 'www/centrale' }}
         run: |
-          rsync -az --delete \
+          # Une page ouverte pendant la mise en ligne demande encore les fichiers de l'ancienne version (assets/index-XXXX.css) :
+          # ils sont gardés 14 jours (« P » : jamais effacés par --delete), et les nouveaux sont mis en place tous ensemble, à la fin
+          rsync -az --delete-delay --delay-updates \
             -e "ssh -i ~/.ssh/id_deploiement" \
+            --filter 'P /prive/miroir/*/assets/**' \
+            --filter 'P /public/miroir/*/assets/**' \
             --exclude '/data/' \
             --exclude '/.git/' \
             --exclude '/.github/' \
             ./ "$COMPTE@ssh-$COMPTE.alwaysdata.net:$DOSSIER/"
+          # chaque envoi remet à jour la date des fichiers de la version actuelle : seuls les anciens dépassent 14 jours
+          ssh -i ~/.ssh/id_deploiement "$COMPTE@ssh-$COMPTE.alwaysdata.net" \
+            "find '$DOSSIER'/prive/miroir/*/assets '$DOSSIER'/public/miroir/*/assets -type f -regextype posix-extended -regex '.*-[A-Za-z0-9_-]{8}\.(js|css)' -mtime +14 -delete" || true
