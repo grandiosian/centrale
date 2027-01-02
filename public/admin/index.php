@@ -29,7 +29,7 @@ require __DIR__ . '/../../lib/admin_catalogue.php';
 require __DIR__ . '/../../lib/admin_inspecter.php';
 require __DIR__ . '/../../lib/admin_progression.php';
 require __DIR__ . '/../../lib/admin_hors_ligne.php';
-require __DIR__ . '/../../lib/cle_lecture.php';        // clé de l'outil de contrôle outils/centrale.mjs (Réglages)
+require __DIR__ . '/../../lib/cle_lecture.php';        // clés de l'outil de contrôle outils/centrale.mjs (Réglages)
 require __DIR__ . '/../../lib/admin_secours.php';      // minuteur d'évaluation, Centrale de secours (fichier HTML hors ligne)
 
 header('X-Frame-Options: DENY');
@@ -285,7 +285,7 @@ if ($action !== null) {
     action_accueil($action);      // accueil : version papier (FicheStudio) d'un atelier
     action_frise($action);        // accueil, frise de l'année : atelier fait ou pas fait
     action_hors_ligne($action);   // ateliers hors ligne (portables), validation des étapes par l'enseignant
-    action_cle_lecture($action);  // clé de lecture de l'outil de contrôle (Réglages)
+    action_cle_outil($action);    // clés de l'outil de contrôle (Réglages)
     action_projets($action);      // dossiers de projet : recopier le dossier d'une ancienne équipe
 
     switch ($action) {
@@ -950,7 +950,7 @@ function page_reglages(): void
 
         <?php section_cle(); ?>
 
-        <?php section_cle_lecture(); ?>
+        <?php sections_cles_outil(); ?>
 
         <section id="reglages">
             <h2>Réglages</h2>

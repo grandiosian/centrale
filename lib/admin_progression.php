@@ -17,11 +17,13 @@ function ateliers_catalogue_par_cle(): array
     return $res;
 }
 
-/** Remplace le calendrier d'une classe par $lignes (dans l'ordre) : [ {app, atelier, seances, ouvre_le, date_fixe, revision} ]. */
-function ecrire_progression(int $classe_id, array $lignes): void
+/** Remplace le calendrier d'une classe par $lignes (dans l'ordre) : [ {app, atelier, seances, ouvre_le, date_fixe, revision} ]. $seule : false si l'appelant a déjà ouvert la transaction. */
+function ecrire_progression(int $classe_id, array $lignes, bool $seule = true): void
 {
     $pdo = db();
-    $pdo->beginTransaction();
+    if ($seule) {
+        $pdo->beginTransaction();
+    }
     $pdo->prepare('DELETE FROM progression_ateliers WHERE classe_id = ?')->execute([$classe_id]);
     $ins = $pdo->prepare('INSERT OR IGNORE INTO progression_ateliers (classe_id, ordre, app, atelier, seances, ouvre_le, revision, date_fixe)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
@@ -30,7 +32,9 @@ function ecrire_progression(int $classe_id, array $lignes): void
         $ins->execute([$classe_id, $i, (string) $l['app'], (string) $l['atelier'], max(0, min(30, (int) ($l['seances'] ?? 1))),
                        date_valide($d) ? $d : '', empty($l['revision']) ? 0 : 1, empty($l['date_fixe']) || !date_valide($d) ? 0 : 1]);
     }
-    $pdo->commit();
+    if ($seule) {
+        $pdo->commit();
+    }
 }
 
 /** Lignes envoyées par l'éditeur (champ « lignes », en JSON, dans l'ordre affiché). */

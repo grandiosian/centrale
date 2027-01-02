@@ -20,8 +20,8 @@ header('X-Content-Type-Options: nosniff');
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     envoyer_json(405, ['ok' => false, 'erreur' => 'Lecture seule : GET.']);
 }
-$cle = cle_lecture_recue();
-if (!cle_lecture_valide($cle) && !session_enseignant()) {
+$cle = cle_outil_recue('lecture');
+if (!cle_outil_valide('lecture', $cle) && !session_enseignant()) {
     envoyer_json(401, ['ok' => false, 'cle' => $cle === '' ? 'absente' : 'refusee', 'erreur' => $cle === ''
         ? 'Clé de lecture absente : créez-la dans l’espace enseignant, page Réglages.'
         : 'Clé de lecture refusée : elle a été remplacée ou supprimée dans les Réglages.']);

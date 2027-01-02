@@ -680,7 +680,7 @@ Adresse : **https://technoversailles.alwaysdata.net/admin/**. Elle n'apparaît p
 
 ## 7 bis. Outil de contrôle (ligne de commande)
 
-`outils/centrale.mjs` lit l'état de la Centrale en ligne et signale ce qui cloche, **sans rien modifier**. Il demande Node 18 ou plus, sans installation.
+`outils/centrale.mjs` lit l'état de la Centrale en ligne et signale ce qui cloche, sans rien modifier. Il sait aussi **modifier le Calendrier des ateliers**, avec une autre clé (voir plus bas). Il demande Node 18 ou plus, sans installation.
 
 ```bash
 node outils/centrale.mjs classes 5          # atelier en cours des 5e
@@ -693,6 +693,21 @@ node outils/centrale.mjs controler          # calendrier, ateliers, images ; --t
 - **Ce que la clé permet** : `GET api/lecture.php?etat` et `?document=<nom>`, rien d'autre. L'écriture dans la base est interdite pendant la requête (`PRAGMA query_only`).
 - **Ce que l'outil reçoit** : classes, effectifs, avancement moyen, calendrier, catalogue, noms des fiches papier. Ni numéro, ni surnom, ni code, ni travail d'élève.
 - **Constats** (`lib/controle.php`) : *à corriger* (atelier ou parcours introuvable, fiche papier ou image absente), *à vérifier* (pas de date, date pendant les vacances ou un jour sans cours, pas assez de séances, autre niveau, calendrier terminé), *pour information* (`--tout`). `controler` finit avec le code 1 s'il y a quelque chose à corriger.
+
+### Modifier le calendrier
+
+```bash
+node outils/centrale.mjs ajouter radar-recul-robot-mbot:6 --classes 4          # aperçu, rien n'est enregistré
+node outils/centrale.mjs ajouter radar-recul-robot-mbot:6 --classes 4 --confirmer 15a7d77fc46d
+node outils/centrale.mjs modifier radar-recul-robot-mbot --classes 4A --date 2027-03-01
+node outils/centrale.mjs retirer radar-recul-robot-mbot --classes 4A
+node outils/centrale.mjs annuler                                               # aperçu du retour en arrière
+```
+
+- **Clé du calendrier** : Réglages → « Clé du calendrier (outil de contrôle) », variable `CENTRALE_CLE_CALENDRIER` ou fichier `~/.config/centrale/cle-calendrier`. Elle n'ouvre que `POST api/calendrier.php`. La clé de lecture est nécessaire aussi, pour trouver les classes et les ateliers.
+- **Toujours un aperçu d'abord** : avant / après de chaque classe, remarques (vacances, jour sans cours, pas assez de séances) et un code. `--confirmer <code>` refait le calcul et n'enregistre que si le résultat est le même ; toutes les classes, ou aucune.
+- **Dates** : un atelier ajouté s'ouvre à la première séance de la classe à partir d'aujourd'hui (ou de `--debut`), après la fin prévue de ce qui est déjà au calendrier. Les dates déjà posées ne bougent pas. Sans `:séances`, le nombre vient de la durée de l'atelier.
+- **Annuler** : remet le calendrier d'avant la dernière modification faite par l'outil (20 gardées), sauf s'il a changé depuis.
 
 ## 8. Données et RGPD
 
@@ -745,6 +760,7 @@ Toutes les requêtes, sauf `login.php`, `catalogue.php`, `atelier-fichier.php` e
 | `POST login.php` `{code, app}` | → `{classe, eleve, jeton, expire, espace, depot, equipe: {numero, nom} \| null}` |
 | `POST deconnexion.php` | Invalide le jeton |
 | `GET lecture.php?etat` · `?document=<nom>` | État de la Centrale et constats, lecture seule (clé de lecture ou session enseignant, §7 bis) |
+| `POST calendrier.php` `{demande: {action, classes, …}, confirmer?}` | Calendrier des ateliers : aperçu, ou enregistrement si `confirmer` porte le code de l'aperçu, 409 sinon (clé du calendrier seulement, §7 bis) |
 | `GET essai.php` / `POST essai.php` `{eleve}` | Session d'essai de l'enseignant seulement : classes et élèves (classe, numéro, identifiant ; classes de test d'abord) / nouvelle session d'essai pour cet élève, même vue → `{jeton, expire}` |
 | `POST essai.php` `{reinitialiser: true, app, atelier?, activite?, verifier?}` | Session d'essai d'un élève **de test** seulement (403 sinon) : remet à zéro l'atelier ouvert, et lui seul → `{atelier: {id, titre}}` ; `verifier` : dit seulement lequel |
 | `GET donnees.php?app=&cle=` | → `{existe, valeur, maj}` |

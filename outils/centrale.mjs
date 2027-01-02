@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-/* Lire et contrôler la Centrale depuis un terminal, sans rien modifier et sans données d'élèves.
+/* Lire et contrôler la Centrale depuis un terminal, et modifier le Calendrier des ateliers. Jamais de données d'élèves.
    Aide : node outils/centrale.mjs aide       (Node 18 ou plus, aucune installation)
 
    Données : api/lecture.php (lib/controle.php). Clé de lecture, dans cet ordre : variable CENTRALE_CLE, puis fichier
-   ~/.config/centrale/cle ; sans clé, la demande part telle quelle (un environnement Claude peut l'ajouter lui-même). */
+   ~/.config/centrale/cle ; sans clé, la demande part telle quelle (un environnement Claude peut l'ajouter lui-même).
+   Modifications : api/calendrier.php (lib/modifier_calendrier.php), avec une autre clé : CENTRALE_CLE_CALENDRIER ou
+   ~/.config/centrale/cle-calendrier. Sans --confirmer, rien n'est enregistré. */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const AIDE = `Centrale : lire et contrôler, sans rien modifier.
+const AIDE = `Centrale : lire, contrôler, et modifier le calendrier.
+
+Lire et contrôler (ne modifie rien)
 
   classes [niveau]            atelier en cours de chaque classe            classes 5
   calendrier <classe>         ateliers d'une classe, dates et avancement   calendrier 5SIM
@@ -20,9 +24,18 @@ const AIDE = `Centrale : lire et contrôler, sans rien modifier.
   controler [quoi]            ce qui cloche : calendrier, ateliers, images (tout par défaut)
   version                     version en ligne et copies des applications
 
+Modifier le calendrier (montre un aperçu ; rien n'est enregistré sans --confirmer)
+  ajouter <atelier[:séances]>…   à la suite du calendrier           ajouter radar-recul-robot-mbot:6 --classes 4
+  retirer <atelier>              enlève l'atelier du calendrier     retirer radar-recul-robot-mbot --classes 4A
+  modifier <atelier>             change la date ou les séances      modifier radar-recul-robot-mbot --classes 4A --date 2027-03-01
+  annuler                        remet le calendrier d'avant la dernière modification
+  --classes 5A,5B ou 5 (vraies classes du niveau) · --debut AAAA-MM-JJ (pas avant) · --date · --seances N
+  --confirmer <code>             enregistre l'aperçu qui porte ce code
+
 Options : --json (données brutes) · --tout (montre aussi les remarques « info », les classes fictives et les ateliers retirés)
 Adresse : CENTRALE_URL (https://technoversailles.alwaysdata.net par défaut)
 Clé     : CENTRALE_CLE, ou le fichier ~/.config/centrale/cle (à créer dans Réglages → Clé de lecture)
+          CENTRALE_CLE_CALENDRIER, ou ~/.config/centrale/cle-calendrier, pour modifier (Réglages → Clé du calendrier)
 « controler » finit avec le code 1 s'il y a au moins une erreur, 2 si la lecture a échoué.`;
 
 // Derrière un proxy, fetch ne le suit que si Node est lancé avec cette variable
@@ -31,8 +44,16 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
   process.exit(r.status ?? 2);
 }
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2), valeurs = {};
+for (const nom of ["classes", "debut", "date", "seances", "confirmer"]) {   // --nom valeur ou --nom=valeur
+  const i = args.findIndex((a) => a === "--" + nom || a.startsWith(`--${nom}=`));
+  if (i < 0) continue;
+  const [a] = args.splice(i, 1);
+  valeurs[nom] = a.includes("=") ? a.slice(a.indexOf("=") + 1) : args[i]?.startsWith("--") ? "" : (args.splice(i, 1)[0] ?? "");
+  if (!valeurs[nom]) { console.error(`--${nom} attend une valeur.`); process.exit(2); }
+}
 const options = new Set(args.filter((a) => a.startsWith("--")));
+for (const o of options) if (!["--tout", "--json", "--help"].includes(o)) { console.error(`Option inconnue : ${o}`); process.exit(2); }
 const [commande = "aide", ...mots] = args.filter((a) => !a.startsWith("--"));
 const TOUT = options.has("--tout"), JSON_BRUT = options.has("--json");
 const BASE = (process.env.CENTRALE_URL || "https://technoversailles.alwaysdata.net").replace(/\/+$/, "");
@@ -40,15 +61,17 @@ const BASE = (process.env.CENTRALE_URL || "https://technoversailles.alwaysdata.n
 class Arret extends Error {}
 const arreter = (m) => { throw new Arret(m); };
 
-function cle() {
-  if (process.env.CENTRALE_CLE) return process.env.CENTRALE_CLE.trim();
-  try { return readFileSync(join(homedir(), ".config", "centrale", "cle"), "utf8").trim(); } catch { return ""; }
+function cle(variable, fichier) {
+  if (process.env[variable]) return process.env[variable].trim();
+  try { return readFileSync(join(homedir(), ".config", "centrale", fichier), "utf8").trim(); } catch { return ""; }
 }
-async function lire(demande) {
-  const u = new URL(BASE + "/api/lecture.php?" + demande), k = cle();
+const lire = (demande) => appeler("lecture.php?" + demande, "X-Cle-Lecture", cle("CENTRALE_CLE", "cle"));
+const ecrire = (corps) => appeler("calendrier.php", "X-Cle-Calendrier", cle("CENTRALE_CLE_CALENDRIER", "cle-calendrier"), corps);
+async function appeler(chemin, entete, k, corps) {
+  const u = new URL(BASE + "/api/" + chemin);
   if (k && u.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(u.hostname)) arreter("La clé ne part qu'en https.");
   let r;
-  try { r = await fetch(u, { headers: k ? { "X-Cle-Lecture": k } : {}, redirect: "error" }); }
+  try { r = await fetch(u, { headers: { ...(k && { [entete]: k }), ...(corps && { "Content-Type": "application/json" }) }, redirect: "error", ...(corps && { method: "POST", body: JSON.stringify(corps) }) }); }
   catch (e) { arreter(`${BASE} ne répond pas (${e.cause?.message ?? e.message}).`); }
   const j = await r.json().catch(() => null);
   if (!j?.ok) arreter(j?.erreur ?? `Réponse inattendue de ${BASE} (${r.status}).`);
@@ -87,11 +110,66 @@ function classeDe(etat, m) {
   return l[0];
 }
 
+/* ---------- Modifier le calendrier ---------- */
+function classesChoisies(etat) {
+  const l = (valeurs.classes ?? arreter("Précisez les classes : --classes 5A,5B ou --classes 5")).split(",").map((x) => x.trim()).filter(Boolean).flatMap((m) => {
+    const n = niveauDe(m);
+    return n ? etat.classes.filter((x) => x.niveau === n && !x.fictive) : [classeDe(etat, m)];
+  });
+  return l.length ? [...new Set(l.map((x) => x.nom))] : arreter("Aucune classe ne correspond.");
+}
+function atelierChoisi(etat, mot) {
+  const cles = new Map([...etat.classes.flatMap((x) => x.calendrier), ...etat.ateliers.filter((a) => a.etat === "actif")].map((a) => [a.cle, a.titre]));
+  if (mot.includes("|")) return mot;
+  const exact = [...cles].filter(([k]) => k.split("|")[1] === mot);
+  const l = exact.length ? exact : [...cles].filter(([k, t]) => contient(`${k} ${t}`, mot.split(/\s+/)));
+  return l.length === 1 ? l[0][0] : arreter(l.length ? `« ${mot} » : ${l.length} ateliers possibles\n` + l.map(([k, t]) => `  ${k}  ${t}`).join("\n") : `Aucun atelier pour « ${mot} ».`);
+}
+const entier = (t) => (/^\d+$/.test(t) ? Number(t) : arreter(`Nombre de séances attendu : ${t}`));
+async function modifierCalendrier(action) {
+  const demande = { action };
+  if (action !== "annuler") {
+    if (!mots.length) arreter("Précisez un atelier.");
+    const e = await lire("etat");
+    demande.classes = classesChoisies(e);
+    if (action === "ajouter") {
+      demande.ateliers = mots.map((m) => { const [, a, n] = /^(.*?)(?::(\d+))?$/.exec(m); return { cle: atelierChoisi(e, a), ...(n && { seances: entier(n) }) }; });
+      if (valeurs.debut) demande.debut = valeurs.debut;
+    } else {
+      demande.atelier = atelierChoisi(e, mots.join(" "));
+      if (action === "modifier") {
+        if (valeurs.date) demande.ouvre_le = valeurs.date;
+        if (valeurs.seances) demande.seances = entier(valeurs.seances);
+      }
+    }
+  }
+  const r = await ecrire({ demande, ...(valeurs.confirmer && { confirmer: valeurs.confirmer }) });
+  return [r, () => {
+    dire(gras(r.enregistre ? "Enregistré" : "Aperçu : rien n'est enregistré"));
+    for (const x of r.classes) {
+      dire("\n" + gras(x.nom));
+      const avant = new Map(x.avant.map((l) => [l.cle, l])), apres = new Map(x.apres.map((l) => [l.cle, l]));
+      const quand = (l) => `${jour(l.ouvre_le)}, ${pluriel(l.seances, "séance")}`;
+      const lignes = [...x.apres.map((l) => {
+        const v = avant.get(l.cle), change = v && quand(v) !== quand(l);
+        return [!v ? "+" : change ? "~" : " ", jour(l.ouvre_le), String(l.seances), l.titre + (change ? gris(`  (avant : ${quand(v)})`) : "")];
+      }), ...x.avant.filter((l) => !apres.has(l.cle)).map((l) => ["-", jour(l.ouvre_le), String(l.seances), l.titre])];
+      if (lignes.length) tableau([["", "ouvre le", "séances", "atelier"], ...lignes]); else dire("  Calendrier vide.");
+      x.remarques.forEach((m) => dire(c(33, "  ! " + m)));
+    }
+    dire(gris(r.enregistre ? (action === "annuler" ? "" : "\nPour revenir en arrière : annuler") : `\nPour enregistrer : la même commande avec --confirmer ${r.empreinte}`));
+  }];
+}
+
 /* ---------- Commandes ---------- */
 const montrerClasses = (l) => tableau([["classe", "établissement", "élèves", "atelier en cours", "", "avancement"], ...l.map((x) => [
   x.nom, x.etablissement || "-", String(x.eleves), x.en_cours?.titre ?? "aucun", SOURCES[x.en_cours?.source] ?? "", suivi(x.en_cours?.suivi)])]);
 
 const COMMANDES = {
+  ajouter: () => modifierCalendrier("ajouter"),
+  retirer: () => modifierCalendrier("retirer"),
+  modifier: () => modifierCalendrier("modifier"),
+  annuler: () => modifierCalendrier("annuler"),
   async classes() {
     const e = await lire("etat"), n = niveauDe(mots[0]);
     const l = e.classes.filter((x) => (!mots.length || (n ? x.niveau === n : plat(x.nom).startsWith(plat(mots[0])))) && (TOUT || mots.length || !x.fictive));
