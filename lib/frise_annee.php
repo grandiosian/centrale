@@ -1,9 +1,10 @@
 <?php
 /**
- * Centrale élèves — frise de l'année, en bas de l'accueil enseignant : une ligne par classe, ses ateliers du Calendrier
- * de septembre à juillet, et le repère « On est là » à la date du jour.
+ * Centrale élèves — frise de l'année, en bas de l'accueil enseignant : une bande par groupe de classes qui avancent ensemble,
+ * leurs ateliers du Calendrier de septembre à juillet, et le repère « On est là » à la date du jour.
  *
- * Lecture seule : tout vient du Calendrier des ateliers (progression_classe) et de l'emploi du temps. L'atelier en cours
+ * Un atelier passé que la classe n'a pas fait (atelier_fait_classe) est retiré de la bande ; « Voir les non faits » le montre.
+ * Le calendrier n'est jamais modifié : tout vient du Calendrier des ateliers (progression_classe) et de l'emploi du temps. L'atelier en cours
  * suit la même règle que « Correction » (atelier_courant_classe) : le dernier ouvert. Un atelier occupe donc la frise
  * jusqu'à l'ouverture du suivant ; le dernier s'arrête à sa dernière séance prévue. Une classe simulée qui suit son niveau
  * (source « niveau ») montre le calendrier de la vraie classe suivie (« comme 5A »).
@@ -36,12 +37,59 @@ function seances_annee_etablissement(array $etab, string $debut, string $fin): a
     return array_map(function (array $j): array { ksort($j); return array_keys($j); }, $jours);
 }
 
+/** Réglage où l'enseignant a tranché « fait » (oui / non) pour un atelier passé d'une classe. $cle : « app|atelier ». */
+function cle_frise_fait(int $classe_id, string $cle): string
+{
+    return 'frise_fait:' . $classe_id . ':' . $cle;
+}
+
 /**
- * Ateliers datés d'une classe, prêts à dessiner : [ {titres, debut, fin (incluse), derniere, seances, faites, etat} ].
- * etat : passe | en_cours | a_venir. Deux ateliers ouverts le même jour (0 séance) partagent le même bloc.
- * $lignes : progression_classe ; $seances : dates des cours de la classe ; $titre_de : (app, atelier) → titre.
+ * La classe a-t-elle vraiment fait cet atelier passé ? Le choix de l'enseignant d'abord ; sinon une trace de travail :
+ * sa fiche papier présentée à la classe dans FicheStudio, ou au moins 15 % des élèves qui y ont travaillé
+ * (un élève curieux ne suffit pas). Un parcours sans choix est compté comme fait : ses traces sont dans plusieurs applications.
  */
-function blocs_frise(array $lignes, array $seances, string $date, string $fin_annee, callable $titre_de): array
+function atelier_fait_classe(int $classe_id, string $cle, string $titre, array $activites): bool
+{
+    static $travail = [], $docs = [];
+    $choix = reglage(cle_frise_fait($classe_id, $cle), '');
+    if ($choix !== '') {
+        return $choix === 'oui';
+    }
+    [$app, $atelier] = explode('|', $cle, 2);
+    if ($app === APP_PARCOURS) {
+        return true;
+    }
+    if (!isset($travail[$classe_id])) {
+        $st = db()->prepare('SELECT p.app, p.activite, p.eleve_id FROM progression p JOIN eleves e ON e.id = p.eleve_id WHERE e.classe_id = ? AND e.actif = 1');
+        $st->execute([$classe_id]);
+        $travail[$classe_id] = $st->fetchAll();
+        $st = db()->prepare('SELECT DISTINCT doc FROM fichestudio_avancement WHERE cible = ? OR cible LIKE ?');
+        $st->execute(['c' . $classe_id, 'c' . $classe_id . 'g%']);
+        $docs[$classe_id] = array_map(fn($d) => nom_document_fichestudio((string) $d), $st->fetchAll(PDO::FETCH_COLUMN));
+    }
+    $fiche = $docs[$classe_id] ? fiche_pour_atelier($cle, $titre) : null;
+    if ($fiche && in_array(nom_document_fichestudio($fiche['doc']), $docs[$classe_id], true)) {
+        return true;
+    }
+    $ids = array_flip(array_map(fn($a) => (string) ($a['id'] ?? ''), $activites));
+    $eleves = [];
+    foreach ($travail[$classe_id] as $t) {
+        $a = (string) $t['activite'];
+        if ($t['app'] === $app && (isset($ids[$a]) || $a === $atelier || str_starts_with($a, $atelier . '/'))) {
+            $eleves[$t['eleve_id']] = true;
+        }
+    }
+    $st = db()->prepare('SELECT COUNT(*) FROM eleves WHERE classe_id = ? AND actif = 1');
+    $st->execute([$classe_id]);
+    return count($eleves) >= max(1, (int) ceil(0.15 * (int) $st->fetchColumn()));
+}
+
+/**
+ * Ateliers datés d'une classe, prêts à dessiner : [ {ateliers: [{cle, titre, fait}], debut, fin (incluse), derniere, seances, faites, etat} ].
+ * etat : passe | en_cours | a_venir. Deux ateliers ouverts le même jour (0 séance) partagent le même bloc.
+ * $lignes : progression_classe ; $seances : dates des cours de la classe ; $infos : (app, atelier) → {titre, activites}.
+ */
+function blocs_frise(int $classe_id, array $lignes, array $seances, string $date, string $fin_annee, callable $infos): array
 {
     $blocs = [];
     foreach ($lignes as $r) {
@@ -49,28 +97,75 @@ function blocs_frise(array $lignes, array $seances, string $date, string $fin_an
         if ($d === '') {
             continue;
         }
-        $blocs[$d] ??= ['titres' => [], 'debut' => $d, 'seances' => 0];
-        $blocs[$d]['titres'][] = $titre_de((string) $r['app'], (string) $r['atelier']);
+        $blocs[$d] ??= ['ateliers' => [], 'debut' => $d, 'seances' => 0];
+        $blocs[$d]['ateliers'][] = ['cle' => $r['app'] . '|' . $r['atelier']] + $infos((string) $r['app'], (string) $r['atelier']);
         $blocs[$d]['seances'] += (int) $r['seances'];
     }
     ksort($blocs);
     $blocs = array_values($blocs);
+    $debuts = array_column($blocs, 'debut');
     foreach ($blocs as $i => $b) {
         $n = max(1, $b['seances']);
-        $suivant = $blocs[$i + 1]['debut'] ?? null;
+        $suivant = $debuts[$i + 1] ?? null;
         $siennes = array_values(array_filter($seances, fn($s) => $s >= $b['debut'] && ($suivant === null || $s < $suivant)));
         $derniere = $siennes ? $siennes[min($n, count($siennes)) - 1] : null;
         // sans emploi du temps : une séance par semaine, comme le calcul des dates du Calendrier
         $fin = $suivant !== null ? ajouter_jours($suivant, -1) : ($derniere ?? ajouter_jours($b['debut'], 7 * $n - 1));
+        $etat = $b['debut'] > $date ? 'a_venir' : ($suivant !== null && $suivant <= $date ? 'passe' : 'en_cours');
+        foreach ($b['ateliers'] as $k => $a) {
+            $b['ateliers'][$k] = ['cle' => $a['cle'], 'titre' => $a['titre'],
+                                  'fait' => $etat !== 'passe' || atelier_fait_classe($classe_id, $a['cle'], $a['titre'], $a['activites'])];
+        }
         $blocs[$i] = [
             'seances'  => $n,
             'derniere' => $derniere,
-            'faites'   => $siennes ? min($n, count(array_filter($siennes, fn($s) => $s <= $date))) : null,
+            'faites'   => $siennes ? max(1, min($n, count(array_filter($siennes, fn($s) => $s <= $date)))) : null,
             'fin'      => max($b['debut'], min($fin, $fin_annee)),
-            'etat'     => $b['debut'] > $date ? 'a_venir' : ($suivant !== null && $suivant <= $date ? 'passe' : 'en_cours'),
+            'etat'     => $etat,
         ] + $b;
     }
     return $blocs;
+}
+
+/**
+ * Classes qui avancent ensemble : même niveau, mêmes ateliers dans le même état, à deux semaines près. Une bande par groupe,
+ * dessinée avec les dates de sa première classe (celles de chacune sont dans la fiche de l'atelier).
+ */
+function grouper_lignes_frise(array $lignes): array
+{
+    $groupes = [];
+    foreach ($lignes as $l) {
+        $cle = niveau_classe((string) $l['classe']['nom']) . json_encode(array_map(fn($b) => [$b['etat'], $b['ateliers']], $l['blocs'])) . ($l['modele'] ? 'm' : '');
+        foreach ($groupes as $i => $g) {
+            $ecarts = array_map(fn($a, $b) => abs(strtotime($a['debut']) - strtotime($b['debut'])), $g['membres'][0]['blocs'], $l['blocs']);
+            if ($g['cle'] === $cle && max($ecarts) <= 14 * 86400) {
+                $groupes[$i]['membres'][] = $l;
+                continue 2;
+            }
+        }
+        $groupes[] = ['cle' => $cle, 'membres' => [$l]];
+    }
+    return array_column($groupes, 'membres');
+}
+
+/** Action « Fait » / « Pas fait » de la fiche d'un atelier de la frise. Le calendrier et le travail des élèves ne changent pas. */
+function action_frise(string $action): void
+{
+    if ($action !== 'frise_fait') {
+        return;
+    }
+    $cle = (string) ($_POST['cle'] ?? '');
+    $fait = (string) ($_POST['fait'] ?? '');
+    if (!preg_match('/^[*A-Za-z0-9_-]+\|[A-Za-z0-9_.\/-]+$/', $cle) || !in_array($fait, ['oui', 'non'], true)) {
+        flash('Atelier inconnu.', 'err');
+        rediriger('./');
+    }
+    foreach (array_unique(array_map('intval', (array) ($_POST['classes'] ?? []))) as $id) {
+        if (classe_par_id_progression($id)) {
+            definir_reglage(cle_frise_fait($id, $cle), $fait);
+        }
+    }
+    rediriger('./#frise-annee');
 }
 
 /** Vraie classe du même niveau qu'une classe simulée dont l'atelier en cours, au calendrier, est $cle ; null si aucune. */
@@ -100,11 +195,12 @@ function section_frise_annee(array $classes, string $aujourdhui): void
     $fin = max("$a2-07-07", $aujourdhui);
 
     $catalogue = ateliers_catalogue_par_cle();
-    $titre_de = function (string $app, string $atelier) use ($catalogue): string {
+    $infos = function (string $app, string $atelier) use ($catalogue): array {
         if ($app === APP_PARCOURS) {
-            return (string) (parcours_par_id((int) $atelier)['nom'] ?? 'Parcours');
+            return ['titre' => (string) (parcours_par_id((int) $atelier)['nom'] ?? 'Parcours'), 'activites' => []];
         }
-        return (string) (($catalogue[$app . '|' . $atelier]['titre'] ?? '') ?: $atelier);
+        $r = $catalogue[$app . '|' . $atelier] ?? [];
+        return ['titre' => (string) (($r['titre'] ?? '') ?: $atelier), 'activites' => (array) ($r['activites'] ?? [])];
     };
     $seances = [];
     $lignes = [];
@@ -124,7 +220,7 @@ function section_frise_annee(array $classes, string $aujourdhui): void
             $etab = etablissement_par_id($eid);
             $seances[$eid] = $etab ? seances_annee_etablissement($etab, "$a1-08-01", $fin) : [];
         }
-        $lignes[] = ['classe' => $c, 'modele' => $modele, 'blocs' => blocs_frise($prog, $seances[$eid][(int) $source['id']] ?? [], $aujourdhui, $fin, $titre_de),
+        $lignes[] = ['classe' => $c, 'modele' => $modele, 'blocs' => blocs_frise((int) $source['id'], $prog, $seances[$eid][(int) $source['id']] ?? [], $aujourdhui, $fin, $infos),
                      'vacances' => $eid ? vacances_de($eid) : []];
     }
 
@@ -138,44 +234,52 @@ function section_frise_annee(array $classes, string $aujourdhui): void
     for ($m = substr($debut, 0, 7) . '-01'; $m <= $fin; $m = (new DateTimeImmutable($m))->modify('+1 month')->format('Y-m-d')) {
         $mois[] = ['debut' => max($m, $debut), 'fin' => min($fin, (new DateTimeImmutable($m))->format('Y-m-t')), 'nom' => MOIS[(int) substr($m, 5, 2)]];
     }
+    $vacances = [];   // mêmes dates dans deux établissements : une seule bande
+    foreach ($lignes as $l) {
+        foreach ($l['vacances'] as $v) {
+            if ($v['fin'] > $debut && $v['debut'] <= $fin) {
+                $vacances[$v['debut'] . $v['fin']] = $v;
+            }
+        }
+    }
+    $groupes = grouper_lignes_frise($lignes);
+    $non_faits = [];
+    $fiches = [];
     ?>
     <section class="frise" id="frise-annee" aria-label="Ateliers de l’année <?= h($annee) ?>">
-        <div class="frise-tete">
-            <h2>L’année des ateliers <span><?= h($annee) ?></span></h2>
-            <div class="frise-resume">
-                <?php foreach ($lignes as $l):
-                    $en_cours = array_values(array_filter($l['blocs'], fn($b) => $b['etat'] === 'en_cours'))[0] ?? null;
-                    if ($en_cours): ?>
-                        <span><?= pastille_classe($l['classe']) ?> <?= h(implode(' + ', $en_cours['titres'])) ?></span>
-                    <?php endif;
-                endforeach; ?>
-            </div>
-            <button type="button" class="frise-plier" id="frise-plier" aria-expanded="true" aria-controls="frise-corps">Réduire</button>
-        </div>
+        <?php ob_start(); ?>
         <div class="frise-corps" id="frise-corps">
-            <?php if ($lignes): ?>
+            <?php if ($groupes): ?>
             <div class="frise-grille">
-                <div class="frise-mois"><div class="frise-piste">
+                <div class="frise-fond" aria-hidden="true">
+                    <?php foreach ($vacances as $v): ?><i class="frise-vacances" style="<?= $style(max($debut, $v['debut']), min($fin, ajouter_jours($v['fin'], -1))) ?>"></i><?php endforeach; ?>
+                    <i class="frise-trait" style="left:<?= $pos($aujourdhui) ?>%"></i>
+                </div>
+                <div class="frise-echelle"><div class="frise-piste">
                     <?php foreach ($mois as $m): ?><span style="<?= $style($m['debut'], $m['fin']) ?>"><?= h($m['nom']) ?></span><?php endforeach; ?>
                     <b class="frise-ici<?= $pos($aujourdhui) > 90 ? ' a-gauche' : ($pos($aujourdhui) < 8 ? ' a-droite' : '') ?>" style="left:<?= $pos($aujourdhui) ?>%">On est là · <?= h(date_lisible($aujourdhui, false)) ?></b>
                 </div></div>
-                <?php foreach ($lignes as $l): $url = './?p=calendrier&classe=' . (int) ($l['modele'] ?? $l['classe'])['id']; ?>
-                    <div class="frise-ligne">
-                        <a class="frise-classe" href="<?= h($url) ?>"><?= pastille_classe($l['classe']) ?><?php if ($l['modele']): ?><small>comme <?= h(preg_replace('/-[A-Z]{3}$/', '', nom_court_classe($l['modele'])) ?? '') ?></small><?php endif; ?></a>
+                <?php foreach ($groupes as $membres): $l = $membres[0]; $niv = niveau_classe((string) $l['classe']['nom']); ?>
+                    <div class="frise-ligne" style="--niv:<?= h($niv ? COULEURS_NIVEAUX[$niv] : '#adb5bd') ?>">
+                        <div class="frise-classes">
+                            <?php foreach ($membres as $x): ?><span><?= pastille_menu($x['classe']) ?><?php if ($x['modele']): ?><small>comme <?= h(preg_replace('/-[A-Z]{3}$/', '', nom_court_classe($x['modele'])) ?? '') ?></small><?php endif; ?></span><?php endforeach; ?>
+                        </div>
                         <div class="frise-piste">
-                            <?php foreach ($l['vacances'] as $v):
-                                if ($v['fin'] <= $debut || $v['debut'] > $fin) { continue; } ?>
-                                <i class="frise-vacances" style="<?= $style(max($debut, $v['debut']), min($fin, ajouter_jours($v['fin'], -1))) ?>" title="<?= h($v['libelle']) ?>"></i>
-                            <?php endforeach; ?>
-                            <?php foreach ($l['blocs'] as $b):
+                            <?php foreach ($l['blocs'] as $i => $b):
                                 if ($b['fin'] < $debut) { continue; }
-                                $titre = implode(' + ', $b['titres']);
-                                $etat = ['passe' => 'passé', 'en_cours' => 'en cours', 'a_venir' => 'à venir'][$b['etat']];
-                                $info = $titre . ' — ' . $etat . ($b['etat'] === 'a_venir' ? "\nS’ouvre le " : "\nOuvert le ") . date_lisible($b['debut']) . ($b['derniere'] ? ', dernière séance prévue le ' . date_lisible($b['derniere']) : '')
-                                    . "\n" . ($b['etat'] === 'en_cours' && $b['faites'] !== null ? 'Séance ' . max(1, $b['faites']) . ' sur ' . $b['seances'] : $b['seances'] . ' séance' . ($b['seances'] > 1 ? 's' : '')); ?>
-                                <a class="frise-bloc <?= $b['etat'] ?>" href="<?= h($url) ?>" style="<?= $style(max($debut, $b['debut']), $b['fin']) ?>" title="<?= h($info) ?>"<?= $b['etat'] === 'en_cours' ? ' aria-current="date"' : '' ?>><span><?= h($titre) ?></span></a>
+                                $faits = array_filter($b['ateliers'], fn($a) => $a['fait']);
+                                foreach ($b['ateliers'] as $a) { if (!$a['fait']) { $non_faits[$a['cle']] = true; } }
+                                $montres = $faits ?: $b['ateliers'];
+                                $fiches[] = ['etat' => $b['etat'], 'seances' => $b['seances'], 'ateliers' => $b['ateliers'],
+                                    'classes' => array_map(fn($x) => ['id' => (int) ($x['modele'] ?? $x['classe'])['id'], 'nom' => nom_court_classe($x['modele'] ?? $x['classe']),
+                                        'dates' => ($b['etat'] === 'a_venir' ? 'à partir du ' : 'du ') . date_lisible($x['blocs'][$i]['debut'])
+                                            . ($x['blocs'][$i]['derniere'] ? ($b['etat'] === 'a_venir' ? ', jusqu’au ' : ' au ') . date_lisible($x['blocs'][$i]['derniere']) : ''),
+                                        'seance' => $b['etat'] === 'en_cours' ? $x['blocs'][$i]['faites'] : null], $membres)];
+                                $rangs = array_filter(array_map(fn($x) => $x['blocs'][$i]['faites'], $membres)); ?>
+                                <button type="button" class="frise-bloc <?= $b['etat'] ?><?= $faits ? '' : ' non-fait' ?>" data-fiche="<?= count($fiches) - 1 ?>" style="<?= $style(max($debut, $b['debut']), $b['fin']) ?>"<?= $b['etat'] === 'en_cours' ? ' aria-current="date"' : '' ?>
+                                    title="<?= h(implode(' + ', array_column($montres, 'titre')) . ($faits ? '' : ' (pas fait)')) ?>"><span><?= h(implode(' + ', array_column($montres, 'titre'))) ?></span><?php
+                                    if ($b['etat'] === 'en_cours' && $rangs): ?><small>séance <?= min($rangs) === max($rangs) ? min($rangs) : min($rangs) . '-' . max($rangs) ?>/<?= $b['seances'] ?></small><?php endif; ?></button>
                             <?php endforeach; ?>
-                            <i class="frise-trait" style="left:<?= $pos($aujourdhui) ?>%"></i>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -186,10 +290,34 @@ function section_frise_annee(array $classes, string $aujourdhui): void
                     <?php foreach ($sans as $c): ?><a href="./?p=calendrier&amp;classe=<?= (int) $c['classe']['id'] ?>"><?= pastille_classe($c['classe']) ?><?= $c['courant'] !== '' ? ' ' . h($c['courant']) : '' ?></a><?php endforeach; ?></p>
             <?php endif; ?>
         </div>
+        <?php $corps = ob_get_clean(); ?>
+        <div class="frise-tete">
+            <h2>L’année des ateliers</h2>
+            <p class="frise-legende" aria-hidden="true"><span class="l-passe">fait</span><span class="l-cours">en cours</span><span class="l-venir">à venir</span><span class="l-vacances">vacances</span></p>
+            <div class="frise-resume">
+                <?php foreach ($groupes as $membres):
+                    $en_cours = array_values(array_filter($membres[0]['blocs'], fn($b) => $b['etat'] === 'en_cours'))[0] ?? null;
+                    if ($en_cours): ?>
+                        <span><?php foreach ($membres as $x) { echo pastille_menu($x['classe']); } ?> <?= h(implode(' + ', array_column($en_cours['ateliers'], 'titre'))) ?></span>
+                    <?php endif;
+                endforeach; ?>
+            </div>
+            <?php if ($non_faits): $n = count($non_faits); ?><button type="button" class="frise-outil" id="frise-non-faits" aria-pressed="false" title="Ateliers du calendrier dont la date est passée, sans travail d’élèves ni fiche présentée">Voir <?= $n ?> non fait<?= $n > 1 ? 's' : '' ?></button><?php endif; ?>
+            <button type="button" class="frise-outil" id="frise-plier" aria-expanded="true" aria-controls="frise-corps">Réduire</button>
+        </div>
+        <?= $corps ?>
+        <dialog class="frise-fiche" id="frise-fiche" aria-labelledby="frise-fiche-titre">
+            <button type="button" class="frise-fermer" aria-label="Fermer">×</button>
+            <h3 id="frise-fiche-titre"></h3>
+            <ul id="frise-fiche-classes"></ul>
+            <form method="post" id="frise-fiche-faits"><?= csrf() ?><input type="hidden" name="action" value="frise_fait"><input type="hidden" name="cle"><input type="hidden" name="fait"></form>
+        </dialog>
+        <script type="application/json" id="frise-donnees"><?= json_encode($fiches, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
     </section>
     <script>
-    (function () {   // Réduire / Afficher : retenu sur cet ordinateur
+    (function () {
         var f = document.getElementById('frise-annee'), b = document.getElementById('frise-plier'), CLE = 'centrale-frise-reduite';
+        // Réduire / Afficher : retenu sur cet ordinateur
         function appliquer(reduite) {
             f.classList.toggle('reduite', reduite);
             b.setAttribute('aria-expanded', reduite ? 'false' : 'true');
@@ -202,6 +330,50 @@ function section_frise_annee(array $classes, string $aujourdhui): void
             try { localStorage.setItem(CLE, reduite ? '1' : ''); } catch (e) { /* rien */ }
             document.dispatchEvent(new Event('centrale-vue'));   // la salle 3D prend la place libérée
         });
+        var nf = document.getElementById('frise-non-faits');
+        if (nf) {
+            var texte = nf.textContent;
+            nf.addEventListener('click', function () {
+                var oui = f.classList.toggle('avec-non-faits');
+                nf.setAttribute('aria-pressed', oui ? 'true' : 'false');
+                nf.textContent = oui ? texte.replace('Voir', 'Cacher') : texte;
+            });
+        }
+        // Fiche d'un atelier : dates de chaque classe, et « fait » / « pas fait » s'il est passé
+        var fiches = JSON.parse(document.getElementById('frise-donnees').textContent), d = document.getElementById('frise-fiche'),
+            liste = document.getElementById('frise-fiche-classes'), form = document.getElementById('frise-fiche-faits');
+        function el(nom, texte, classe) { var e = document.createElement(nom); if (texte) e.textContent = texte; if (classe) e.className = classe; return e; }
+        f.addEventListener('click', function (ev) {
+            var bloc = ev.target.closest('.frise-bloc');
+            if (!bloc) return;
+            var x = fiches[bloc.dataset.fiche];
+            document.getElementById('frise-fiche-titre').textContent = x.ateliers.map(function (a) { return a.titre; }).join(' + ');
+            liste.replaceChildren.apply(liste, x.classes.map(function (c) {
+                var li = el('li'), a = el('a', 'Calendrier');
+                li.append(el('strong', c.nom), el('span', c.dates + (c.seance ? ' · séance ' + c.seance + ' sur ' + x.seances : ' · ' + x.seances + ' séance' + (x.seances > 1 ? 's' : ''))), a);
+                a.href = './?p=calendrier&classe=' + c.id;
+                return li;
+            }));
+            form.querySelectorAll('.frise-choix, [name="classes[]"]').forEach(function (e) { e.remove(); });
+            form.hidden = x.etat !== 'passe';
+            if (x.etat === 'passe') {
+                x.classes.forEach(function (c) { var i = el('input'); i.type = 'hidden'; i.name = 'classes[]'; i.value = c.id; form.append(i); });
+                x.ateliers.forEach(function (a) {
+                    var p = el('p', '', 'frise-choix');
+                    p.append(el('span', x.ateliers.length > 1 ? a.titre + ' :' : 'Cet atelier a été :'));
+                    [['oui', 'Fait'], ['non', 'Pas fait']].forEach(function (c) {
+                        var bt = el('button', c[1]);
+                        bt.type = 'button';
+                        bt.setAttribute('aria-pressed', a.fait === (c[0] === 'oui') ? 'true' : 'false');
+                        bt.addEventListener('click', function () { form.elements.cle.value = a.cle; form.elements.fait.value = c[0]; form.submit(); });
+                        p.append(bt);
+                    });
+                    form.append(p);
+                });
+            }
+            d.showModal();
+        });
+        d.addEventListener('click', function (ev) { if (ev.target === d || ev.target.closest('.frise-fermer')) d.close(); });
         // téléphone : la frise défile en largeur, on la place sur aujourd'hui
         var g = f.querySelector('.frise-corps'), ici = f.querySelector('.frise-ici');
         if (ici && g.scrollWidth > g.clientWidth) g.scrollLeft = Math.max(0, ici.offsetLeft - g.clientWidth / 2);

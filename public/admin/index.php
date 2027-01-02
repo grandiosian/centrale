@@ -283,6 +283,7 @@ if ($action !== null) {
     action_catalogue($action);    // ateliers importés depuis les applications
     action_progression($action);  // progression des ateliers d'une classe (dates d'ouverture)
     action_accueil($action);      // accueil : version papier (FicheStudio) d'un atelier
+    action_frise($action);        // accueil, frise de l'année : atelier fait ou pas fait
     action_hors_ligne($action);   // ateliers hors ligne (portables), validation des étapes par l'enseignant
     action_cle_lecture($action);  // clé de lecture de l'outil de contrôle (Réglages)
     action_projets($action);      // dossiers de projet : recopier le dossier d'une ancienne équipe

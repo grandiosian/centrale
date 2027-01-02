@@ -896,10 +896,10 @@ function page_tableau_de_bord(): void
                         <div class="interrupteur-classes" role="radiogroup" aria-label="Classes affichées sur l'accueil">
                             <a href="./?classes=reelles" role="radio" aria-checked="<?= $simu ? 'false' : 'true' ?>" class="ic-choix ic-reelles<?= $simu ? '' : ' actif' ?>"
                                title="Vos classes : cours, plans, élèves à valider">
-                                <span class="ic-icone" aria-hidden="true">🏫</span><span><strong>Mes classes</strong><small>vrais élèves</small></span></a>
+                                <span class="ic-icone" aria-hidden="true">🏫</span><strong>Mes classes</strong></a>
                             <a href="./?classes=simulees" role="radio" aria-checked="<?= $simu ? 'true' : 'false' ?>" class="ic-choix ic-simulees<?= $simu ? ' actif' : '' ?>"
                                title="Classes simulées et de test (5SIM, 4SIM, TEST…) : pour essayer sans toucher aux vraies">
-                                <span class="ic-icone" aria-hidden="true">🧪</span><span><strong>Simulées</strong><small>élèves fictifs</small></span></a>
+                                <span class="ic-icone" aria-hidden="true">🧪</span><strong>Simulées</strong></a>
                         </div>
                         <?php if ($plans_classes): ?>
                             <div class="dash-choix-classe" id="choix-classe">
