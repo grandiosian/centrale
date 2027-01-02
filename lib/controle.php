@@ -100,9 +100,30 @@ function lecture_documents(array $documents): array
     }, $documents);
 }
 
+/** Mots qui peuvent porter une majuscule dans un repère sans être un nom (comparés en minuscules, sans accents). */
+const MOTS_REPERE = 'a absence absent absente absents activite afaire algorithme apres arret arrete arretes attention au aucun aussi autre avant avec avance bien bilan bloc blocs bonne but cahier capteur ce cette chaque classe classes commence commencer commences compris consigne controle copier correction corrige corriger corriges cours dans de debut demain depuis dernier derniere des deux difficile distribuer document donner donc du elle eleve eleves en encore encours ensuite entre equipe est et etape etapes evaluation exercice exercices faire fait faite faites faits fiche fiches feuille feuilles fin fini finie finir finis finition groupe groupes heure hors ici il ils ilot incident internet jamais jeudi jour jusqu la lancer le lecture les lire lundi mais manque mardi mercredi mettre mise moitie montrer ne noel non note noter nous on ordi ordinateur ordinateurs ou oral oublie page pages panne papier par partie pas passer peu plus portables pour pourquoi premiere presque prevoir prochain prochaine prochains programme projet quand que question questions qui rapide rappel rappeler ramasser refaire relire rendre reprendre reprise reseau ressource ressources restait reste rester retard retour reunion revenir revoir rien robot robots salle samedi sans scratch seance seances segpa si sortie suite suivant suivante sujet sur synthese tablettes tableau technologie temps termine terminer test tous tout toute toutes tp travail trois trop un une vacances vendredi verifier vers video voir vu vue toussaint paques hiver printemps janvier fevrier mars avril mai juin juillet septembre octobre novembre decembre arduino microbit hautiers camus';
+
+/**
+ * Texte d'un repère, sans ce qui ressemble à un nom d'élève : la Centrale ne connaît aucun nom, elle masque donc tout mot
+ * à majuscule qui n'est ni courant (MOTS_REPERE), ni dans un titre du catalogue, ni une référence (P05, R1).
+ * Un prénom écrit sans majuscule n'est pas reconnu.
+ */
+function texte_repere_sans_nom(string $texte): string
+{
+    static $connus = null;
+    $simple = fn(string $m): string => strtr(mb_strtolower($m), ['é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'û' => 'u', 'ù' => 'u', 'ç' => 'c', 'œ' => 'oe']);
+    if ($connus === null) {
+        $titres = implode(' ', array_column(catalogue_ateliers(), 'titre'));
+        $connus = array_flip(array_map($simple, preg_split('/[^\p{L}\p{M}]+/u', MOTS_REPERE . ' ' . $titres, -1, PREG_SPLIT_NO_EMPTY)));
+    }
+    return (string) preg_replace_callback('/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}]+(?!\p{N})/u', fn($m) => isset($connus[$simple($m[0])]) ? $m[0] : '(mot masqué)', mb_substr(trim($texte), 0, 500));
+}
+
 /**
  * Correction projetée avec FicheStudio, par classe ou groupe et par document : feuilles vues et repères « Fin de cours ».
- * Le texte libre d'un repère n'est pas donné (l'enseignant peut y écrire ce qu'il veut) ; les dates sont en secondes.
+ * « texte » : ce que l'enseignant a écrit sur le repère (retard, partie non faite…), '' s'il a gardé « Fin de cours JJ/MM » ;
+ * les mots qui pourraient être des noms d'élèves sont masqués (texte_repere_sans_nom).
+ * Les dates sont en secondes.
  */
 function lecture_correction(): array
 {
@@ -125,7 +146,7 @@ function lecture_correction(): array
         $doc = nom_document_fichestudio((string) $r['doc']);
         $res[] = ['classe' => $noms[$r['cible']][0], 'groupe' => $noms[$r['cible']][1], 'doc' => $doc, 'present' => in_array($doc, $documents, true),
             'feuilles' => array_map($position, array_filter((array) ($v['pages'] ?? []), 'is_array')),
-            'reperes' => array_values(array_map(fn($p) => ['feuille' => (string) ($p['page'] ?? '')] + $position($p), $reperes))];
+            'reperes' => array_values(array_map(fn($p) => ['feuille' => (string) ($p['page'] ?? ''), 'texte' => texte_repere_sans_nom((string) ($p['t'] ?? $p['pt']['t'] ?? ''))] + $position($p), $reperes))];
     }
     return $res;
 }

@@ -692,7 +692,7 @@ node outils/centrale.mjs controler          # calendrier, ateliers, images ; --t
 
 - **Clé de lecture** : Réglages → « Clé de lecture (outil de contrôle) » → Créer la clé. Elle se range dans `~/.config/centrale/cle` ou dans la variable `CENTRALE_CLE`. Elle est montrée une fois, seule son empreinte est gardée ; on la remplace ou la supprime au même endroit. `CENTRALE_URL` change l'adresse (copie locale).
 - **Ce que la clé permet** : `GET api/lecture.php?etat`, `?correction` et `?document=<nom>`, rien d'autre. L'écriture dans la base est interdite pendant la requête (`PRAGMA query_only`).
-- **Ce que l'outil reçoit** : classes, effectifs, avancement moyen, calendrier, catalogue, noms des fiches papier, avancement de la correction (sans le texte des repères). Ni numéro, ni surnom, ni code, ni travail d'élève.
+- **Ce que l'outil reçoit** : classes, effectifs, avancement moyen, calendrier, catalogue, noms des fiches papier, avancement de la correction avec le texte écrit par l'enseignant sur ses repères (tout mot à majuscule qui pourrait être un nom est masqué sur le serveur ; un prénom en minuscules passerait). Ni numéro, ni surnom, ni code, ni travail d'élève.
 - **Constats** (`lib/controle.php`) : *à corriger* (atelier ou parcours introuvable, fiche papier ou image absente), *à vérifier* (pas de date, date pendant les vacances ou un jour sans cours, pas assez de séances, autre niveau, calendrier terminé), *pour information* (`--tout`). `controler` finit avec le code 1 s'il y a quelque chose à corriger.
 
 ### Modifier le calendrier

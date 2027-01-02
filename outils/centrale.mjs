@@ -222,7 +222,7 @@ const COMMANDES = {
         const faites = Object.entries(x.feuilles).filter(([, p]) => p.etape >= p.total), debut = Object.entries(x.feuilles).filter(([, p]) => p.etape > 0 && p.etape < p.total);
         dire(`  Corrigées : ${faites.map(([k]) => k).join(", ") || "aucune"}`);
         if (debut.length) dire(`  Commencées : ${debut.map(([k, p]) => `${k} (${p.etape}/${p.total})`).join(", ")}`);
-        x.reperes.forEach((p) => dire(`  Repère du ${quand(p.le)} : ${place(x, p)}`));
+        x.reperes.forEach((p) => dire(`  Repère du ${quand(p.le)} : ${place(x, p)}${p.texte ? gras(` : « ${p.texte.replace(/\s+/g, " ")} »`) : ""}`));
       }
       if (!l.length) dire("  Aucune correction enregistrée.");
     }];

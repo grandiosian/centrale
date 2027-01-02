@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 const CLES_OUTIL = [
     'lecture' => ['titre' => 'Clé de lecture (outil de contrôle)',
-        'texte' => 'Permet à l’outil <code>centrale.mjs</code> de <strong>lire</strong> l’état des classes, du calendrier et des ateliers, et de signaler ce qui cloche. Cette clé ne permet de rien modifier, et l’outil ne reçoit ni nom, ni numéro, ni code d’élève.'],
+        'texte' => 'Permet à l’outil <code>centrale.mjs</code> de <strong>lire</strong> l’état des classes, du calendrier et des ateliers, et de signaler ce qui cloche. Cette clé ne permet de rien modifier, et l’outil ne reçoit ni nom, ni numéro, ni code d’élève. Il reçoit aussi le texte de vos repères de correction, où les noms avec une majuscule sont masqués : n’y écrivez pas de nom d’élève.'],
     'calendrier' => ['titre' => 'Clé du calendrier (outil de contrôle)',
         'texte' => 'Permet à l’outil <code>centrale.mjs</code> de <strong>modifier le Calendrier des ateliers</strong>, et rien d’autre. Chaque modification passe par un aperçu, et la dernière peut être annulée. Supprimez cette clé quand vous n’en avez plus besoin.'],
 ];
