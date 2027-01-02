@@ -18,6 +18,7 @@ Lire et contrôler (ne modifie rien)
   classes [niveau]            atelier en cours de chaque classe            classes 5
   calendrier <classe>         ateliers d'une classe, dates et avancement   calendrier 5SIM
   comparer <niveau|classe>    ateliers en cours et calendriers côte à côte comparer 5SIM
+  correction [niveau|classe]  où en est la correction sur papier (repères)  correction 5
   ateliers [mots]             catalogue, filtré par mots                   ateliers netsim
   atelier <mots>              détail d'un atelier et classes où il sert    atelier radar
   documents [mots]            fiches papier rangées sur la Centrale
@@ -205,6 +206,25 @@ const COMMANDES = {
         dire(gris("  ← atelier en cours"));
       }
       montrerConstats(k, true);
+    }];
+  },
+  async correction() {
+    const e = await lire("etat"), n = niveauDe(mots[0]);
+    const voulues = new Set((mots.length && !n ? [classeDe(e, mots[0])] : e.classes.filter((x) => (!n || x.niveau === n) && (TOUT || !x.fictive))).map((x) => x.nom));
+    const l = (await lire("correction")).correction.filter((x) => voulues.has(x.classe)), ordre = new Map();
+    for (const d of new Set(l.filter((x) => x.present).map((x) => x.doc))) ordre.set(d, (await lire("document=" + encodeURIComponent(d))).feuilles ?? []);
+    const quand = (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+    const place = (x, p) => { const o = ordre.get(x.doc) ?? [], i = o.indexOf(p.feuille); return `${p.feuille}${i >= 0 ? ` (feuille ${i + 1}/${o.length})` : ""}, étape ${p.etape}/${p.total}`; };
+    return [l.map((x) => ({ ...x, ordre: ordre.get(x.doc) ?? null })), () => {
+      dire(gras(`Correction au ${jour(e.date)}`));
+      for (const x of l) {
+        dire("\n" + gras(x.classe + (x.groupe ? " · " + x.groupe : "")) + `  ${x.doc}${x.present ? "" : " (document absent)"}`);
+        const faites = Object.entries(x.feuilles).filter(([, p]) => p.etape >= p.total), debut = Object.entries(x.feuilles).filter(([, p]) => p.etape > 0 && p.etape < p.total);
+        dire(`  Corrigées : ${faites.map(([k]) => k).join(", ") || "aucune"}`);
+        if (debut.length) dire(`  Commencées : ${debut.map(([k, p]) => `${k} (${p.etape}/${p.total})`).join(", ")}`);
+        x.reperes.forEach((p) => dire(`  Repère du ${quand(p.le)} : ${place(x, p)}`));
+      }
+      if (!l.length) dire("  Aucune correction enregistrée.");
     }];
   },
   async ateliers() {

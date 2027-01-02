@@ -3,10 +3,11 @@
  * État de la Centrale, en lecture seule, pour l'outil outils/centrale.mjs (lib/controle.php).
  *
  * GET ?etat            → { ok, date, version, copies, classes, ateliers, documents, constats }
- * GET ?document=<nom>  → { ok, nom, pages, images, constats } : images d'un document FicheStudio (fiche papier)
+ * GET ?correction      → { ok, correction: [{ classe, groupe, doc, feuilles, reperes }] } : où en est la correction projetée
+ * GET ?document=<nom>  → { ok, nom, pages, feuilles, images, constats } : images d'un document FicheStudio (fiche papier)
  *
  * Accès : clé de lecture (Réglages de l'espace enseignant), en-tête X-Cle-Lecture ou Authorization: Bearer ; ou session
- * enseignant. La clé ne permet que ces deux lectures. Pas d'en-tête CORS : aucun autre site ne peut lire.
+ * enseignant. La clé ne permet que ces lectures. Pas d'en-tête CORS : aucun autre site ne peut lire.
  * Rien sur les élèves pris un par un : des effectifs et des moyennes de classe.
  */
 declare(strict_types=1);
@@ -31,8 +32,11 @@ lecture_seule();
 if (isset($_GET['etat'])) {
     envoyer_json(200, ['ok' => true] + etat_centrale());
 }
+if (isset($_GET['correction'])) {
+    envoyer_json(200, ['ok' => true, 'correction' => lecture_correction()]);
+}
 if (isset($_GET['document'])) {
     $d = controle_document((string) $_GET['document']);
     envoyer_json($d ? 200 : 404, $d ? ['ok' => true] + $d : ['ok' => false, 'erreur' => 'Document introuvable.']);
 }
-envoyer_json(400, ['ok' => false, 'erreur' => 'Demande inconnue : ?etat ou ?document=<nom>.']);
+envoyer_json(400, ['ok' => false, 'erreur' => 'Demande inconnue : ?etat, ?correction ou ?document=<nom>.']);

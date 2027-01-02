@@ -100,6 +100,36 @@ function lecture_documents(array $documents): array
     }, $documents);
 }
 
+/**
+ * Correction projetée avec FicheStudio, par classe ou groupe et par document : feuilles vues et repères « Fin de cours ».
+ * Le texte libre d'un repère n'est pas donné (l'enseignant peut y écrire ce qu'il veut) ; les dates sont en secondes.
+ */
+function lecture_correction(): array
+{
+    $noms = [];
+    foreach (db()->query('SELECT id, nom FROM classes')->fetchAll() as $c) {
+        $noms['c' . $c['id']] = [(string) $c['nom'], ''];
+    }
+    foreach (db()->query('SELECT g.id, g.classe_id, g.nom, c.nom AS classe FROM groupes g JOIN classes c ON c.id = g.classe_id')->fetchAll() as $g) {
+        $noms['c' . $g['classe_id'] . 'g' . $g['id']] = [(string) $g['classe'], (string) $g['nom']];
+    }
+    $position = fn(array $p): array => ['etape' => (int) ($p['shown'] ?? 0), 'total' => (int) ($p['total'] ?? 0), 'le' => intdiv((int) ($p['at'] ?? 0), 1000)];
+    $documents = documents_fichestudio();
+    $res = [];
+    foreach (db()->query('SELECT cible, doc, valeur FROM fichestudio_avancement ORDER BY cible, doc')->fetchAll() as $r) {
+        $v = json_decode((string) $r['valeur'], true);
+        if (!isset($noms[$r['cible']]) || !is_array($v)) {
+            continue;
+        }
+        $reperes = array_filter((array) ($v['reperes'] ?? (empty($v['mark']) ? [] : [$v['mark']])), 'is_array');
+        $doc = nom_document_fichestudio((string) $r['doc']);
+        $res[] = ['classe' => $noms[$r['cible']][0], 'groupe' => $noms[$r['cible']][1], 'doc' => $doc, 'present' => in_array($doc, $documents, true),
+            'feuilles' => array_map($position, array_filter((array) ($v['pages'] ?? []), 'is_array')),
+            'reperes' => array_values(array_map(fn($p) => ['feuille' => (string) ($p['page'] ?? '')] + $position($p), $reperes))];
+    }
+    return $res;
+}
+
 /** Tout l'état lu par l'outil, avec les constats (sauf les images des documents : un appel par document, controle_document). */
 function etat_centrale(): array
 {
@@ -417,5 +447,5 @@ function controle_document(string $nom): ?array
     if ($vides) {
         $res[] = constat('info', 'ateliers', $nom, (count($vides) > 1 ? 'Feuilles vides : ' : 'Feuille vide : ') . implode(', ', $vides) . '.');
     }
-    return ['nom' => $nom, 'pages' => count($d['pages']), 'images' => count($uses), 'constats' => $res];
+    return ['nom' => $nom, 'pages' => count($d['pages']), 'feuilles' => array_map(fn($p, $i) => (string) (($p['name'] ?? '') ?: '#' . ($i + 1)), $d['pages'], array_keys($d['pages'])), 'images' => count($uses), 'constats' => $res];
 }
