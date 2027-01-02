@@ -5,6 +5,7 @@
  * GET ?etat            → { ok, date, version, copies, classes, ateliers, documents, constats }
  * GET ?correction      → { ok, correction: [{ classe, groupe, doc, feuilles, reperes }] } : où en est la correction projetée
  * GET ?document=<nom>  → { ok, nom, pages, feuilles, images, constats } : images d'un document FicheStudio (fiche papier)
+ * GET ?contenu=<nom>   → { ok, nom, contenu: { name, pages } } : le document sans ses images, pour relire textes, corrigés et barème
  *
  * Accès : clé de lecture (Réglages de l'espace enseignant), en-tête X-Cle-Lecture ou Authorization: Bearer ; ou session
  * enseignant. La clé ne permet que ces lectures. Pas d'en-tête CORS : aucun autre site ne peut lire.
@@ -39,4 +40,8 @@ if (isset($_GET['document'])) {
     $d = controle_document((string) $_GET['document']);
     envoyer_json($d ? 200 : 404, $d ? ['ok' => true] + $d : ['ok' => false, 'erreur' => 'Document introuvable.']);
 }
-envoyer_json(400, ['ok' => false, 'erreur' => 'Demande inconnue : ?etat, ?correction ou ?document=<nom>.']);
+if (isset($_GET['contenu'])) {
+    $d = lecture_contenu((string) $_GET['contenu']);
+    envoyer_json($d ? 200 : 404, $d ? ['ok' => true] + $d : ['ok' => false, 'erreur' => 'Document introuvable ou illisible.']);
+}
+envoyer_json(400, ['ok' => false, 'erreur' => 'Demande inconnue : ?etat, ?correction, ?document=<nom> ou ?contenu=<nom>.']);

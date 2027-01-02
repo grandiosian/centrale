@@ -412,6 +412,16 @@ function alleger_document(string $brut): string
     return $res . substr($brut, $pos);
 }
 
+/** Document de l'enseignant sans le contenu de ses images (textes, calques, barème : relus par outils/contenu.mjs) ; null s'il n'existe pas. */
+function lecture_contenu(string $nom): ?array
+{
+    if (!in_array($nom, documents_fichestudio(), true)) {
+        return null;
+    }
+    $d = json_decode(alleger_document((string) file_get_contents(DOSSIER_DATA . '/fichestudio/' . $nom . '.fstudio')), true);
+    return is_array($d) ? ['nom' => $nom, 'contenu' => ['name' => (string) ($d['name'] ?? ''), 'pages' => (array) ($d['pages'] ?? [])]] : null;
+}
+
 /**
  * Images d'un document de l'enseignant : { nom, pages, images (différentes, utilisées), constats }, ou null s'il n'existe pas.
  * Sur la Centrale, les images doivent être dans le document : une image liée au disque du Mac ne s'affiche pas ailleurs.

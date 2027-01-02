@@ -6,10 +6,11 @@
    ~/.config/centrale/cle ; sans clé, la demande part telle quelle (un environnement Claude peut l'ajouter lui-même).
    Modifications : api/calendrier.php (lib/modifier_calendrier.php), avec une autre clé : CENTRALE_CLE_CALENDRIER ou
    ~/.config/centrale/cle-calendrier. Sans --confirmer, rien n'est enregistré. */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { controlerAtelier, controlerFiche } from "./contenu.mjs";
 
 const AIDE = `Centrale : lire, contrôler, et modifier le calendrier.
 
@@ -24,6 +25,8 @@ Lire et contrôler (ne modifie rien)
   documents [mots]            fiches papier rangées sur la Centrale
   controler [quoi]            ce qui cloche : calendrier, ateliers, images (tout par défaut)
   version                     version en ligne et copies des applications
+  relire [atelier|fiche|fichier]  contenu avant publication : réponses, barème, compétences, corrigés, ressources citées
+                              relire radar · relire mon-atelier.json · relire AT_Test.fstudio · sans rien : tout
 
 Modifier le calendrier (montre un aperçu ; rien n'est enregistré sans --confirmer)
   ajouter <atelier[:séances]>…   à la suite du calendrier           ajouter radar-recul-robot-mbot:6 --classes 4
@@ -279,6 +282,27 @@ const COMMANDES = {
     return [l, () => {
       dire(gras(`Contrôle du ${jour(e.date)}`) + gris(` · ${pluriel(e.classes.length, "classe")}, ${pluriel(e.ateliers.length, "atelier")}, ${pluriel(e.documents.length, "fiche")}`));
       montrerConstats(l, TOUT);
+    }];
+  },
+  async relire() {
+    const lus = [], l = [], json = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch (x) { return arreter(`${f} est illisible (${x.message}).`); } };
+    const ajouter = (nom, d) => { lus.push(nom); l.push(...(Array.isArray(d.pages) ? controlerFiche(d) : controlerAtelier(d)).map((z) => ({ ...z, domaine: "contenu", atelier: nom }))); };
+    if (mots.length && mots.every((f) => existsSync(f))) for (const f of mots) { const d = json(f); for (const w of Array.isArray(d) ? d : d.workshops ?? [d]) ajouter(w.title ?? f, w); }
+    else {
+      const e = await lire("etat"), exact = [...e.ateliers.map((a) => a.atelier), ...e.documents.map((d) => d.nom)].includes(mots.join(" "));
+      const garde = (id, t) => (exact ? id === mots.join(" ") : contient(`${id} ${t}`, mots));
+      const ateliers = e.ateliers.filter((a) => a.app === "technostudio" && a.etat === "actif" && a.source === "centrale" && garde(a.atelier, a.titre));
+      const fiches = e.documents.filter((d) => garde(d.nom, ""));
+      if (!ateliers.length && !fiches.length) arreter("Rien à relire à ce nom (les ateliers écrits dans le code des applications ne sont pas relus ici).");
+      for (const a of ateliers) {
+        const r = await fetch(`${BASE}/api/atelier-fichier.php?app=technostudio&id=${encodeURIComponent(a.atelier)}`);
+        if (r.ok) ajouter(`${a.titre} (ordinateur)`, await r.json()); else l.push({ gravite: "erreur", domaine: "contenu", atelier: a.titre, sujet: a.titre, message: `Fichier illisible (${r.status}).` });
+      }
+      for (const d of fiches) ajouter(`${d.nom} (papier)`, (await lire("contenu=" + encodeURIComponent(d.nom))).contenu);
+    }
+    if (l.some((z) => z.gravite === "erreur")) process.exitCode = 1;
+    return [l, () => {
+      for (const nom of lus) { dire("\n" + gras("━━ " + nom)); montrerConstats(l.filter((z) => z.atelier === nom), TOUT || lus.length === 1); }
     }];
   },
   async version() {
