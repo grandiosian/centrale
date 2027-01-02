@@ -6,7 +6,7 @@ avec les applications, dans [public/passerelle/](public/passerelle/). Vue d'ense
 
 ## Règles
 - **Rien de nominatif sur le serveur.** Élèves = classe + numéro (+ surnom choisi) ; noms, photos, PAP/PAI restent dans le navigateur de l'enseignant. Tout texte libre envoyé passe par `sansNoms` (admin.js).
-- **Ne jamais lire ni modifier la base de production** (`data/` sur alwaysdata, pas de SSH vers elle). Pour essayer : une copie locale.
+- **Ne jamais lire ni modifier la base de production** (`data/` sur alwaysdata, pas de SSH vers elle). Pour essayer : une copie locale. Pour **vérifier l'état réel** (classes, calendrier, ateliers) : `node outils/centrale.mjs` (lecture seule, sans données d'élèves ; clé de lecture créée par l'enseignant dans Réglages, jamais demandée dans une conversation).
 - Tous les textes visibles en français, simples (élèves de collège) ; pas de framework, pas de build côté Centrale.
 - Les tables se créent toutes seules (`CREATE TABLE IF NOT EXISTS`, `creer_tables_*` appelés par `lib/commun.php`) : une nouvelle table = une fonction `creer_tables_…` appelée là.
 - **Une seule portée PHP pour l'espace enseignant** : `public/admin/index.php` inclut tous les `lib/admin_*.php`.
@@ -44,6 +44,7 @@ avec les applications, dans [public/passerelle/](public/passerelle/). Vue d'ense
 | « Correction » (espace Présentation de FicheStudio) : ateliers de chaque classe et cours du moment, lecture seule (`?ateliers`) ; l'avancement (`fichestudio_avancement`) n'est écrit que par le POST de `api/fichestudio.php` | `lib/correction_ateliers.php`, `public/api/fichestudio.php` | README §7 |
 | Exercice à côté de la fiche (panneau de FicheStudio) : `POST api/fichestudio.php?exercice` { app, atelier, activite } → adresse en session d'essai d'un élève **de test** (`adresse_exercice_essai`), sans `retour` ni `centrale_atelier` ; sans élève de test, en visiteur ; élève choisi dans le panneau : `?eleve_essai` (`eleve_exercice()`, réglage `eleve_exercice`) | `lib/admin_tester.php`, `public/api/fichestudio.php` | README §7 |
 | Contrat passerelle (lu par les applications) | `public/passerelle/*.md`, schémas JSON | — |
+| **Outil de contrôle** en ligne de commande (`classes`, `calendrier`, `comparer`, `ateliers`, `atelier`, `documents`, `controler`, `version` ; `--json`) : lecture de la Centrale en ligne et constats (calendrier incohérent, ateliers incomplets, images manquantes). Un contrôle s'ajoute dans `lib/controle.php` (`constat()`), l'outil ne fait qu'afficher ; `PRAGMA query_only` pour toute la requête ; jamais d'élève pris seul | `outils/centrale.mjs`, `public/api/lecture.php`, `lib/controle.php`, `lib/cle_lecture.php` (Réglages) | README §7 bis |
 | Copies des applications servies par la Centrale | `miroirs.txt` (construit au déploiement dans `public/miroir/`, `prive/miroir/`) | README §1 |
 
 ## Essayer en local

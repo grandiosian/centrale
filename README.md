@@ -677,6 +677,22 @@ Adresse : **https://technoversailles.alwaysdata.net/admin/**. Elle n'apparaît p
 
 ---
 
+## 7 bis. Outil de contrôle (ligne de commande)
+
+`outils/centrale.mjs` lit l'état de la Centrale en ligne et signale ce qui cloche, **sans rien modifier**. Il demande Node 18 ou plus, sans installation.
+
+```bash
+node outils/centrale.mjs classes 5          # atelier en cours des 5e
+node outils/centrale.mjs comparer 5SIM      # la classe à côté des autres du même niveau
+node outils/centrale.mjs calendrier 5A      # dates, avancement, fiches papier
+node outils/centrale.mjs controler          # calendrier, ateliers, images ; --tout pour les remarques
+```
+
+- **Clé de lecture** : Réglages → « Clé de lecture (outil de contrôle) » → Créer la clé. Elle se range dans `~/.config/centrale/cle` ou dans la variable `CENTRALE_CLE`. Elle est montrée une fois, seule son empreinte est gardée ; on la remplace ou la supprime au même endroit. `CENTRALE_URL` change l'adresse (copie locale).
+- **Ce que la clé permet** : `GET api/lecture.php?etat` et `?document=<nom>`, rien d'autre. L'écriture dans la base est interdite pendant la requête (`PRAGMA query_only`).
+- **Ce que l'outil reçoit** : classes, effectifs, avancement moyen, calendrier, catalogue, noms des fiches papier. Ni numéro, ni surnom, ni code, ni travail d'élève.
+- **Constats** (`lib/controle.php`) : *à corriger* (atelier ou parcours introuvable, fiche papier ou image absente), *à vérifier* (pas de date, date pendant les vacances ou un jour sans cours, pas assez de séances, autre niveau, calendrier terminé), *pour information* (`--tout`). `controler` finit avec le code 1 s'il y a quelque chose à corriger.
+
 ## 8. Données et RGPD
 
 Sur le serveur (en France, chez alwaysdata) :
@@ -727,6 +743,7 @@ Toutes les requêtes, sauf `login.php`, `catalogue.php`, `atelier-fichier.php` e
 |---|---|
 | `POST login.php` `{code, app}` | → `{classe, eleve, jeton, expire, espace, depot, equipe: {numero, nom} \| null}` |
 | `POST deconnexion.php` | Invalide le jeton |
+| `GET lecture.php?etat` · `?document=<nom>` | État de la Centrale et constats, lecture seule (clé de lecture ou session enseignant, §7 bis) |
 | `GET essai.php` / `POST essai.php` `{eleve}` | Session d'essai de l'enseignant seulement : classes et élèves (classe, numéro, identifiant ; classes de test d'abord) / nouvelle session d'essai pour cet élève, même vue → `{jeton, expire}` |
 | `POST essai.php` `{reinitialiser: true, app, atelier?, activite?, verifier?}` | Session d'essai d'un élève **de test** seulement (403 sinon) : remet à zéro l'atelier ouvert, et lui seul → `{atelier: {id, titre}}` ; `verifier` : dit seulement lequel |
 | `GET donnees.php?app=&cle=` | → `{existe, valeur, maj}` |
