@@ -3846,7 +3846,7 @@ window.PlanSalle = (function () {
         + ' · « Feuille d’appel » y ramène ici', cibleQ + '&lancer=correction', true));
       if (!fi.present) ligneP.appendChild(creer('span', 'feuille-atelier-alerte', '⚠ document pas rangé sur la Centrale (☁ Enregistrer dans FicheStudio)'));
     } else {
-      ligneP.append(creer('span', 'discret', fi.atelier ? 'atelier courant « ' + fi.atelier.titre + ' » sans version papier : choisissez son document FicheStudio sur l’accueil (✎ à côté de « Correction »)'
+      ligneP.append(creer('span', 'discret', fi.atelier ? 'atelier courant « ' + fi.atelier.titre + ' » sans version papier : choisissez son document FicheStudio dans la page Ateliers (Détail)'
         : 'aucun présenté à cette classe dans FicheStudio pour l’instant'),
         lienFiche('Choisir dans FicheStudio →', 'FicheStudio, espace Présentation, avec cette classe choisie : ouvrez le document à présenter (☁ Ouvrir…)', 'classe=' + encodeURIComponent(fi.cible || ('c' + d.classe_id)), false));
     }

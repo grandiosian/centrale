@@ -510,6 +510,14 @@ function action_accueil(string $action): void
     rediriger(preg_match('#^\./\?p=[a-z_]+[A-Za-z0-9_=&%.-]*$#', $retour) ? $retour : './');
 }
 
+/** « Changer d'atelier », à côté de « Correction » : « Mes ateliers » de FicheStudio, avec la classe et la séance du cours. */
+function bouton_changer_atelier(string $cible = '', string $seance = ''): string
+{
+    $href = 'appli.php/fichestudio/#ateliers' . ($cible !== '' ? '&classe=' . rawurlencode($cible) : '') . ($seance !== '' ? '&seance=' . rawurlencode($seance) : '');
+    return '<a class="dash-widget dash-changer" href="' . h($href) . '" title="Ouvre « Mes ateliers » pour choisir un autre atelier à présenter (le calendrier de la classe n’est pas modifié)">'
+        . '<span>Changer d’atelier</span></a>';
+}
+
 /** Icône de trait pour les widgets du tableau de bord (couleur héritée du bouton). */
 function dash_icone(string $nom): string
 {
@@ -1087,25 +1095,13 @@ function page_tableau_de_bord(): void
                             <?php
                             // Présentation de l'atelier courant de la classe, version papier (FicheStudio), pour la correction : le cours en cours,
                             // sinon le prochain. Même lien que « Correction en cours → » de la feuille de séance (plan.js) ; même onglet :
-                            // « Feuille d'appel » y ramène. ✎ : associer (ou changer) le document FicheStudio de cet atelier.
+                            // « Feuille d'appel » y ramène. « Changer d'atelier » : « Mes ateliers » de FicheStudio. Le document papier d'un atelier
+                            // s'associe dans la page Ateliers (Détail).
                             $cours_pres = $en_cours_maintenant[0] ?? $suivant;
                             if (!$cours_pres): ?>
-                                <div class="dash-presentation-groupe" id="dash-correction" hidden>
-                                    <a class="dash-widget dash-presentation sans-fiche" href="appli.php/fichestudio/"><?= dash_icone('presentation') ?><span></span></a>
-                                    <details class="dash-associer" hidden>
-                                        <summary class="dash-widget" aria-label="Choisir la version papier">✎</summary>
-                                        <form method="post" class="dash-associer-form">
-                                            <?= csrf() ?>
-                                            <input type="hidden" name="action" value="associer_fiche_atelier">
-                                            <input type="hidden" name="cle" value="">
-                                            <p><strong></strong><br><span class="discret"></span></p>
-                                            <select name="doc">
-                                                <option value="">— aucune —</option>
-                                                <?php foreach (documents_fichestudio() as $d): ?><option value="<?= h($d) ?>"><?= h($d) ?></option><?php endforeach; ?>
-                                            </select>
-                                            <button class="petit">Associer</button>
-                                        </form>
-                                    </details>
+                                <div class="dash-presentation-groupe" id="dash-correction">
+                                    <a class="dash-widget dash-presentation sans-fiche" href="appli.php/fichestudio/" hidden><?= dash_icone('presentation') ?><span></span></a>
+                                    <?= bouton_changer_atelier() ?>
                                 </div>
                             <?php else:
                                 $fi = fiche_en_cours((int) $cours_pres['classe_id'], (int) ($cours_pres['groupe_id'] ?? 0));
@@ -1122,67 +1118,19 @@ function page_tableau_de_bord(): void
                                     $href_pres = 'appli.php/fichestudio/#presenter=' . rawurlencode($fi['fichier']) . '&classe=' . rawurlencode($fi['cible'])
                                         . '&lancer=correction&seance=' . rawurlencode($seance_pres);
                                     $titre_pres = 'Correction papier (' . $moment . ')' . ($at_pres ? ' · atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . ')' : '')
-                                        . ' · FicheStudio : ' . $doc_pres . ($fi['devine'] ? ' (trouvé par son nom : ✎ pour confirmer ou changer)' : '')
+                                        . ' · FicheStudio : ' . $doc_pres . ($fi['devine'] ? ' (trouvé par son nom : à confirmer dans la page Ateliers, Détail)' : '')
                                         . ($ou !== '' ? ' · reprise à ' . $ou : ' · depuis le début')
                                         . ($fi['present'] ? '' : ' — ⚠ document pas encore rangé sur la Centrale (☁ Enregistrer dans FicheStudio)') . ' · « Feuille d’appel » ramène ici';
                                 else:
                                     $href_pres = 'appli.php/fichestudio/#classe=' . rawurlencode($fi['cible']) . '&seance=' . rawurlencode($seance_pres);
-                                    $titre_pres = ($at_pres ? 'Atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . '), sans version papier associée : ✎ pour choisir son document FicheStudio. '
+                                    $titre_pres = ($at_pres ? 'Atelier courant : ' . $at_pres['titre'] . ' (' . $source_pres . '), sans version papier associée : son document FicheStudio se choisit dans la page Ateliers, Détail. '
                                         : 'Aucun atelier courant pour cette classe. ') . 'Le bouton ouvre FicheStudio avec la classe choisie (' . $moment . ').';
                                 endif; ?>
                                 <div class="dash-presentation-groupe" id="dash-correction">
                                     <?php $liseré_pres = preg_match('/--niv:([^;"]+)/', $pastille_pres, $m_niv) ? $m_niv[1] : ''; ?>
                                     <a class="dash-widget dash-presentation<?= $fi['doc'] ? '' : ' sans-fiche' ?>" href="<?= h($href_pres) ?>" title="<?= h($titre_pres) ?>"<?= $liseré_pres !== '' ? ' style="--liseré:' . h($liseré_pres) . '"' : '' ?>><?= dash_icone('presentation') ?>
                                         <span>Correction <?= $pastille_pres ?> <small><?= h(mb_strimwidth($libelle_pres, 0, 70, '…')) ?></small><?= $fi['doc'] ? '' : ' <em>sans fiche</em>' ?></span></a>
-                                    <?php /* toujours là (caché sans atelier courant) : le choix d'une autre classe peut l'afficher */ ?>
-                                        <details class="dash-associer"<?= $at_pres ? '' : ' hidden' ?>>
-                                            <summary class="dash-widget" title="Version papier de « <?= h($at_pres['titre'] ?? '') ?> » : choisir le document FicheStudio" aria-label="Choisir la version papier">✎</summary>
-                                            <form method="post" class="dash-associer-form">
-                                                <?= csrf() ?>
-                                                <input type="hidden" name="action" value="associer_fiche_atelier">
-                                                <input type="hidden" name="cle" value="<?= h($at_pres['cle'] ?? '') ?>">
-                                                <p><strong><?= h($at_pres['titre'] ?? '') ?></strong><br><span class="discret">atelier courant (<?= h($source_pres) ?>) · version papier :</span></p>
-                                                <select name="doc">
-                                                    <option value="">— aucune —</option>
-                                                    <?php foreach ($fi['documents'] as $d): ?>
-                                                        <option value="<?= h($d) ?>" <?= $fi['doc'] && nom_document_fichestudio((string) $fi['doc']) === $d ? 'selected' : '' ?>><?= h($d) ?></option>
-                                                    <?php endforeach; ?>
-                                                </select>
-                                                <?php if (!$fi['documents']): ?><p class="discret">Aucun document FicheStudio sur ce serveur pour l’instant : envoyez-les ci-dessous.</p><?php endif; ?>
-                                                <button class="petit">Associer</button>
-                                                <div class="dash-envoyer-fiches">
-                                                    <label class="btn petit secondaire">Envoyer des fiches (.fstudio)…
-                                                        <input type="file" id="envoi-fiches" accept=".fstudio,application/json" multiple hidden></label>
-                                                    <p class="discret" id="envoi-fiches-etat">Depuis cet ordinateur (par exemple le dossier <code>data/fichestudio</code> de la Centrale locale) :
-                                                        elles sont rangées sur ce serveur, comme « ☁ Enregistrer » dans FicheStudio. Une fiche du même nom est remplacée.</p>
-                                                </div>
-                                            </form>
-                                            <script>
-                                            /* Envoi de fiches FicheStudio vers ce serveur (api/fichestudio.php?document=…, session enseignant), puis rechargement. */
-                                            (function () {
-                                                var champ = document.getElementById('envoi-fiches'), etat = document.getElementById('envoi-fiches-etat');
-                                                if (!champ) return;
-                                                champ.addEventListener('change', async function () {
-                                                    var fichiers = Array.prototype.slice.call(champ.files || []), ok = 0, erreurs = [];
-                                                    for (var i = 0; i < fichiers.length; i++) {
-                                                        var f = fichiers[i], nom = f.name.replace(/\.fstudio$/i, '');
-                                                        etat.textContent = 'Envoi ' + (i + 1) + ' / ' + fichiers.length + ' : ' + nom + '…';
-                                                        try {
-                                                            var texte = await f.text();
-                                                            if (!/"format"\s*:\s*"fichestudio"/.test(texte.slice(0, 2000))) throw new Error('pas un document FicheStudio');
-                                                            var r = await fetch('../api/fichestudio.php?document=' + encodeURIComponent(nom), { method: 'POST', credentials: 'same-origin',
-                                                                headers: { 'Content-Type': 'application/json' }, body: texte });
-                                                            var j = await r.json().catch(function () { return {}; });
-                                                            if (!r.ok || j.ok === false) throw new Error(j.erreur || ('erreur ' + r.status));
-                                                            ok++;
-                                                        } catch (e) { erreurs.push(nom + ' : ' + e.message); }
-                                                    }
-                                                    etat.textContent = ok + ' fiche' + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : '') + (erreurs.length ? ' · non envoyées : ' + erreurs.join(' ; ') : '') + '.';
-                                                    if (ok && !erreurs.length) setTimeout(function () { location.reload(); }, 900);
-                                                });
-                                            })();
-                                            </script>
-                                        </details>
+                                    <?= bouton_changer_atelier($fi['cible'], $seance_pres) ?>
                                 </div>
                             <?php endif; ?>
                             <?php /* TechnoStudio copié sur ce serveur : il voit la session enseignant (même site) */ ?>
@@ -1755,17 +1703,15 @@ function page_tableau_de_bord(): void
                 var corr = document.getElementById('dash-correction'), corrInitial = null;
                 function majCorrection(p) {
                     if (!corr) return;
-                    var lien = corr.querySelector('a.dash-presentation'), ed = corr.querySelector('details.dash-associer');
-                    var f = ed && ed.querySelector('form');
-                    if (!corrInitial) corrInitial = { cache: corr.hidden, href: lien.getAttribute('href'), title: lien.title, span: lien.querySelector('span').innerHTML,
-                        sans: lien.classList.contains('sans-fiche'), liseré: lien.style.getPropertyValue('--liseré'), ed: ed && { cache: ed.hidden, title: ed.querySelector('summary').title, cle: f.cle.value,
-                        p: f.querySelector('p').innerHTML, doc: f.doc.value } };
+                    var lien = corr.querySelector('a.dash-presentation'), changer = corr.querySelector('a.dash-changer');
+                    if (!corrInitial) corrInitial = { cache: lien.hidden, href: lien.getAttribute('href'), title: lien.title, span: lien.querySelector('span').innerHTML,
+                        sans: lien.classList.contains('sans-fiche'), liseré: lien.style.getPropertyValue('--liseré'), changer: changer.getAttribute('href') };
                     var i = corrInitial;
                     if (!p) {
-                        corr.hidden = i.cache; lien.setAttribute('href', i.href); lien.title = i.title; lien.querySelector('span').innerHTML = i.span;
+                        lien.hidden = i.cache; lien.setAttribute('href', i.href); lien.title = i.title; lien.querySelector('span').innerHTML = i.span;
                         if (i.liseré) lien.style.setProperty('--liseré', i.liseré); else lien.style.removeProperty('--liseré');
                         lien.classList.toggle('sans-fiche', i.sans);
-                        if (ed) { ed.hidden = i.ed.cache; ed.open = false; ed.querySelector('summary').title = i.ed.title; f.cle.value = i.ed.cle; f.querySelector('p').innerHTML = i.ed.p; f.doc.value = i.ed.doc; }
+                        changer.setAttribute('href', i.changer);
                         return;
                     }
                     var c = p.correction || {}, fi = c.fiche || {}, at = fi.atelier, esc = function (t) { var d = document.createElement('span'); d.textContent = t; return d.innerHTML; };
@@ -1777,28 +1723,20 @@ function page_tableau_de_bord(): void
                         var po = fi.position, ou = po ? po.feuille + (po.total ? ', étape ' + po.etape + ' / ' + po.total : po.etape ? ', étape ' + po.etape : '') : '';
                         lien.setAttribute('href', 'appli.php/fichestudio/#presenter=' + encodeURIComponent(fi.fichier) + '&classe=' + encodeURIComponent(fi.cible) + '&lancer=correction' + seance);
                         lien.title = 'Correction papier (' + p.classe + ', ' + moment + ')' + (at ? ' · atelier courant : ' + at.titre + ' (' + source + ')' : '')
-                            + ' · FicheStudio : ' + docN + (fi.devine ? ' (trouvé par son nom : ✎ pour confirmer ou changer)' : '')
+                            + ' · FicheStudio : ' + docN + (fi.devine ? ' (trouvé par son nom : à confirmer dans la page Ateliers, Détail)' : '')
                             + (ou ? ' · reprise à ' + ou : ' · depuis le début') + (fi.present ? '' : ' — ⚠ document pas encore rangé sur la Centrale (☁ Enregistrer dans FicheStudio)')
                             + ' · « Feuille d’appel » ramène ici';
                     } else {
                         lien.setAttribute('href', 'appli.php/fichestudio/#classe=' + encodeURIComponent(fi.cible || ('c' + p.classe_id)) + seance);
-                        lien.title = (at ? 'Atelier courant : ' + at.titre + ' (' + source + '), sans version papier associée : ✎ pour choisir son document FicheStudio. '
+                        lien.title = (at ? 'Atelier courant : ' + at.titre + ' (' + source + '), sans version papier associée : son document FicheStudio se choisit dans la page Ateliers, Détail. '
                             : 'Aucun atelier courant pour cette classe. ') + 'Le bouton ouvre FicheStudio avec la classe ' + p.classe + ' (' + moment + ').';
                     }
                     lien.classList.toggle('sans-fiche', !fi.doc);
                     lien.querySelector('span').innerHTML = 'Correction ' + p.pastille + ' <small>' + esc(libelle) + '</small>' + (fi.doc ? '' : ' <em>sans fiche</em>');
                     var niv = /--niv:([^;"]+)/.exec(p.pastille || '');   // liseré de la couleur de la classe
                     if (niv) lien.style.setProperty('--liseré', niv[1]); else lien.style.removeProperty('--liseré');
-                    corr.hidden = false;
-                    if (ed) {
-                        ed.hidden = !at; ed.open = false;
-                        if (at) {
-                            ed.querySelector('summary').title = 'Version papier de « ' + at.titre + ' » : choisir le document FicheStudio';
-                            f.cle.value = at.cle;
-                            f.querySelector('p').innerHTML = '<strong>' + esc(at.titre) + '</strong><br><span class="discret">atelier courant (' + esc(source) + ') · version papier :</span>';
-                            f.doc.value = fi.doc && fi.fichier && f.doc.querySelector('option[value="' + CSS.escape(fi.fichier) + '"]') ? fi.fichier : '';
-                        }
-                    }
+                    lien.hidden = false;
+                    changer.setAttribute('href', 'appli.php/fichestudio/#ateliers&classe=' + encodeURIComponent(fi.cible || ('c' + p.classe_id)) + seance);
                 }
                 function choisir(valeur) {
                     choixListe.hidden = true;

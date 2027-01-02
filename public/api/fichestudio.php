@@ -394,6 +394,8 @@ $groupes = [];
 foreach ($pdo->query('SELECT id, classe_id, nom FROM groupes ORDER BY ordre, nom') as $g) {
     $groupes[(int) $g['classe_id']][] = ['id' => 'c' . $g['classe_id'] . 'g' . $g['id'], 'nom' => $g['nom']];
 }
+require_once __DIR__ . '/../../lib/admin_accueil.php';   // mode_classes_accueil(), atelier_courant_classe(), fiche_pour_atelier()
+$simu = mode_classes_accueil() === 'simulees';   // interrupteur « Mes classes | Simulées » de l'accueil
 $classes = [];
 foreach ($pdo->query('SELECT * FROM classes ORDER BY nom COLLATE NOCASE') as $c) {
     $eid = (int) ($c['etablissement_id'] ?? 0);
@@ -403,13 +405,12 @@ foreach ($pdo->query('SELECT * FROM classes ORDER BY nom COLLATE NOCASE') as $c)
         'groupes' => $groupes[(int) $c['id']] ?? [],
     ];
 }
-// établissements réels d'abord, puis classes sans établissement (TEST…), puis simulées ; par nom
-usort($classes, fn($a, $b) => ($a['simule'] <=> $b['simule']) ?: (($a['etablissement'] === '') <=> ($b['etablissement'] === ''))
+// établissements réels d'abord, puis classes sans établissement (TEST…), puis simulées ; par nom. En simulation : les simulées en premier
+usort($classes, fn($a, $b) => ($simu ? $b['simule'] <=> $a['simule'] : $a['simule'] <=> $b['simule']) ?: (($a['etablissement'] === '') <=> ($b['etablissement'] === ''))
     ?: strcasecmp($a['etablissement'], $b['etablissement']) ?: strcasecmp($a['nom'], $b['nom']));
 
 // --- Ateliers de chaque classe et cours du moment (espace Présentation) : lecture seule ---
 if (isset($_GET['ateliers'])) {
-    require_once __DIR__ . '/../../lib/admin_accueil.php';        // atelier_courant_classe(), fiche_pour_atelier()
     require_once __DIR__ . '/../../lib/reperes.php';              // atelier où travaillent les élèves, à défaut de calendrier
     require_once __DIR__ . '/../../lib/correction_ateliers.php';
     $ateliers = [];
@@ -425,7 +426,7 @@ $maintenant = new DateTimeImmutable('now', fuseau());
 $hm = $maintenant->format('H:i');
 $apres = $maintenant->modify('-10 minutes')->format('H:i');
 foreach (seances_du_jour(aujourd_hui()) as $s) {
-    if ($s['statut'] === 'annule' || est_etablissement_simule($s['etablissement'])) {
+    if ($s['statut'] === 'annule' || est_etablissement_simule($s['etablissement']) !== $simu) {
         continue;
     }
     $en_cours = $s['debut'] <= $hm && $apres < $s['fin'];

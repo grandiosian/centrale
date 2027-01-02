@@ -14,7 +14,8 @@ function niveau_document(string $doc): ?string
 }
 
 /**
- * Cours du moment, d'après l'emploi du temps (hors classes simulées) : celui en cours, sinon celui terminé depuis moins de
+ * Cours du moment, d'après l'emploi du temps des vraies classes, ou des classes simulées quand l'accueil
+ * les montre (mode_classes_accueil) : celui en cours, sinon celui terminé depuis moins de
  * 10 min, sinon le prochain du jour. 'moment' => encours|fini|prochain.
  */
 function cours_correction(): ?array
@@ -24,8 +25,9 @@ function cours_correction(): ?array
     $il_y_a_10 = $maintenant->modify('-10 minutes');
     $limite = $il_y_a_10->format('Y-m-d') === $maintenant->format('Y-m-d') ? $il_y_a_10->format('H:i') : '00:00';
     $trouve = [];
+    $simu = mode_classes_accueil() === 'simulees';
     foreach (seances_du_jour(aujourd_hui()) as $s) {   // triées par heure de début
-        if ($s['statut'] === 'annule' || est_etablissement_simule($s['etablissement'])) {
+        if ($s['statut'] === 'annule' || est_etablissement_simule($s['etablissement']) !== $simu) {
             continue;
         }
         $moment = $s['debut'] > $hm ? 'prochain' : ($s['fin'] > $hm ? 'encours' : ($s['fin'] > $limite ? 'fini' : ''));
