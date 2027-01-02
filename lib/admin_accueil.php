@@ -352,7 +352,8 @@ function donnees_plan_seance(array $s, bool $exiger_placement = true): ?array
 /**
  * Atelier courant d'une classe : le dernier atelier (ou parcours) ouvert dans son calendrier ; sinon le parcours de la classe
  * (le plus récent) ; sinon ce sur quoi les élèves ont travaillé ces dernières semaines (atelier_en_cours, lib/reperes.php).
- * ['cle' => « app|atelier » (« *parcours|3 »), 'titre', 'source' => calendrier|parcours|plateforme] ou null.
+ * Classe simulée (5SIM…) : sans atelier ouvert à son propre calendrier, elle suit ses vraies classes de même niveau ('niveau').
+ * ['cle' => « app|atelier » (« *parcours|3 »), 'titre', 'source' => calendrier|niveau|parcours|plateforme] ou null.
  */
 function atelier_courant_classe(int $classe_id): ?array
 {
@@ -370,10 +371,18 @@ function atelier_courant_classe(int $classe_id): ?array
     };
     // 1. calendrier : l'atelier ouvert le plus récemment (date d'ouverture passée)
     $ouverts = array_filter(progression_classe($classe_id), fn($r) => (string) $r['ouvre_le'] !== '' && (string) $r['ouvre_le'] <= aujourd_hui());
+    $simulee = est_classe_simulee((string) $classe['nom']);
     if ($ouverts) {
         usort($ouverts, fn($u, $v) => strcmp((string) $v['ouvre_le'], (string) $u['ouvre_le']) ?: ((int) $v['ordre'] <=> (int) $u['ordre']));
         $r = reset($ouverts);
-        return ['cle' => $r['app'] . '|' . $r['atelier'], 'titre' => $titre_de((string) $r['app'], (string) $r['atelier']), 'source' => 'calendrier'];
+        // (le parcours d'essai d'une classe simulée ne passe pas avant l'atelier de son niveau)
+        if (!$simulee || $r['app'] !== APP_PARCOURS || !($du_niveau = atelier_courant_niveau((string) $classe['nom']))) {
+            return ['cle' => $r['app'] . '|' . $r['atelier'], 'titre' => $titre_de((string) $r['app'], (string) $r['atelier']), 'source' => 'calendrier'];
+        }
+        return $du_niveau;
+    }
+    if ($simulee && ($du_niveau = atelier_courant_niveau((string) $classe['nom']))) {
+        return $du_niveau;
     }
     // 2. parcours proposés à la classe : le plus récent
     $parcours = parcours_pour_classe((string) $classe['nom']);
@@ -387,6 +396,34 @@ function atelier_courant_classe(int $classe_id): ?array
         return ['cle' => $at['app'] . '|' . $at['atelier'], 'titre' => (string) ($at['titre'] ?: $at['atelier']), 'source' => 'plateforme'];
     }
     return null;
+}
+
+/**
+ * Atelier courant des vraies classes du même niveau qu'une classe simulée : celui du plus grand nombre de classes, d'après leur
+ * calendrier d'abord (sinon leur parcours ou le travail des élèves) ; null si aucune n'en a.
+ */
+function atelier_courant_niveau(string $nom): ?array
+{
+    static $cache = [];
+    $niveau = niveau_classe($nom);
+    if ($niveau === null) {
+        return null;
+    }
+    if (!array_key_exists($niveau, $cache)) {
+        $compte = [];
+        foreach (db()->query('SELECT c.id, c.nom, e.nom AS etab FROM classes c LEFT JOIN etablissements e ON e.id = c.etablissement_id ORDER BY c.nom')->fetchAll() as $c) {
+            if (niveau_classe((string) $c['nom']) !== $niveau || classe_est_fictive((string) $c['nom'], (string) $c['etab']) || !($a = atelier_courant_classe((int) $c['id']))) {
+                continue;
+            }
+            $k = $a['cle'];
+            $compte[$k] ??= ['atelier' => ['source' => 'niveau'] + $a, 'calendrier' => 0, 'nb' => 0];
+            $compte[$k]['nb']++;
+            $compte[$k]['calendrier'] += $a['source'] === 'calendrier' ? 1 : 0;
+        }
+        uasort($compte, fn($u, $v) => [$v['calendrier'], $v['nb']] <=> [$u['calendrier'], $u['nb']]);
+        $cache[$niveau] = $compte ? reset($compte)['atelier'] : null;
+    }
+    return $cache[$niveau];
 }
 
 /** Nom d'un document FicheStudio tel qu'il est rangé sur la Centrale (même règle que FicheStudio : nomDocumentCentrale). */
@@ -1109,7 +1146,7 @@ function page_tableau_de_bord(): void
                                 $seance_pres = $cours_pres['date'] . ' ' . $cours_pres['debut'];
                                 $pastille_pres = pastille_classe((int) $cours_pres['classe_id'], groupe_seance($cours_pres));
                                 $moment = $en_cours_maintenant ? 'cours en cours' : 'prochain cours, ' . mb_strtolower(quand_seance($cours_pres['date'], $aujourdhui)) . ' à ' . $cours_pres['debut'];
-                                $source_pres = $at_pres ? ['calendrier' => 'calendrier de la classe', 'parcours' => 'parcours de la classe', 'plateforme' => 'travail des élèves'][$at_pres['source']] : '';
+                                $source_pres = $at_pres ? ['calendrier' => 'calendrier de la classe', 'niveau' => 'comme vos autres classes du niveau', 'parcours' => 'parcours de la classe', 'plateforme' => 'travail des élèves'][$at_pres['source']] : '';
                                 $libelle_pres = $at_pres ? $at_pres['titre'] : ($fi['doc'] ? preg_replace('/\.fstudio$/i', '', $fi['doc']) : 'choisir');
                                 if ($fi['doc']):
                                     $doc_pres = preg_replace('/\.fstudio$/i', '', $fi['doc']);
@@ -1715,7 +1752,7 @@ function page_tableau_de_bord(): void
                         return;
                     }
                     var c = p.correction || {}, fi = c.fiche || {}, at = fi.atelier, esc = function (t) { var d = document.createElement('span'); d.textContent = t; return d.innerHTML; };
-                    var source = at ? ({ calendrier: 'calendrier de la classe', parcours: 'parcours de la classe', plateforme: 'travail des élèves' }[at.source] || '') : '';
+                    var source = at ? ({ calendrier: 'calendrier de la classe', niveau: 'comme vos autres classes du niveau', parcours: 'parcours de la classe', plateforme: 'travail des élèves' }[at.source] || '') : '';
                     var seance = c.seance ? '&seance=' + encodeURIComponent(c.seance) : '', moment = c.moment || '';
                     var docN = fi.doc ? String(fi.doc).replace(/\.fstudio$/i, '') : '', libelle = at ? at.titre : (docN || 'choisir');
                     if (libelle.length > 70) libelle = libelle.slice(0, 69) + '…';
