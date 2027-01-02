@@ -6,7 +6,7 @@ avec les applications, dans [public/passerelle/](public/passerelle/). Vue d'ense
 
 ## Règles
 - **Rien de nominatif sur le serveur.** Élèves = classe + numéro (+ surnom choisi) ; noms, photos, PAP/PAI restent dans le navigateur de l'enseignant. Tout texte libre envoyé passe par `sansNoms` (admin.js).
-- **Ne jamais lire ni modifier la base de production** (`data/` sur alwaysdata, pas de SSH vers elle). Pour essayer : une copie locale. Pour **vérifier l'état réel** (classes, calendrier, ateliers) : `node outils/centrale.mjs` (lecture seule, sans données d'élèves ; clé de lecture créée par l'enseignant dans Réglages, jamais demandée dans une conversation).
+- **Ne jamais lire ni modifier la base de production** (`data/` sur alwaysdata, pas de SSH vers elle). Pour essayer : une copie locale. Pour **vérifier l'état réel** (classes, calendrier, ateliers) : `node outils/centrale.mjs` (lecture seule, sans données d'élèves ; clé de lecture créée par l'enseignant dans Réglages, jamais demandée dans une conversation). Fils Claude : la clé est sur le Mac de l'enseignant, `Documents/DEV/centrale-cle.txt` ; la copier avec `device_stage_files` puis lancer l'outil avec `CENTRALE_CLE=$(cat <copie>)`, sans jamais l'afficher, et supprimer la copie.
 - Tous les textes visibles en français, simples (élèves de collège) ; pas de framework, pas de build côté Centrale.
 - Les tables se créent toutes seules (`CREATE TABLE IF NOT EXISTS`, `creer_tables_*` appelés par `lib/commun.php`) : une nouvelle table = une fonction `creer_tables_…` appelée là.
 - **Une seule portée PHP pour l'espace enseignant** : `public/admin/index.php` inclut tous les `lib/admin_*.php`.
